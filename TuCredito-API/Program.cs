@@ -110,8 +110,7 @@ builder.Services.AddDbContext<TuCreditoContext>((sp, options) =>
     var interceptor = sp.GetRequiredService<AuditInterceptor>();
     
     var connectionString = Environment.GetEnvironmentVariable("DATABASE_URL") 
-                           ?? builder.Configuration.GetConnectionString("DefaultConnection")
-                           ?? builder.Configuration.GetConnectionString("CamilaConnection");
+                           ?? builder.Configuration.GetConnectionString("DefaultConnection");
 
     var dbProvider = Environment.GetEnvironmentVariable("DB_PROVIDER");
 

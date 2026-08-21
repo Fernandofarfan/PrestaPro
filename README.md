@@ -131,10 +131,3 @@ Tu-Credito/
 │
 └── *.sql                   # Scripts de BD 
 ```
-
-## 👩‍💻 Equipo de Desarrollo
-
-| Nombre | Rol | LinkedIn |
-|--------|-----|----------|
-| **Camila Martín** | Full Stack Developer | [Ver Perfil](https://www.linkedin.com/in/camilamartindev/) |
-| **Aylen García Maestri** | Full Stack Developer | [Ver Perfil](https://www.linkedin.com/in/aylen-garcia-maestri/) |
