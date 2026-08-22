@@ -37,6 +37,8 @@ public partial class TuCreditoContext : DbContext
 
     public virtual DbSet<SistAmortizacion> SistAmortizacions { get; set; }
 
+    public virtual DbSet<CajaMovimiento> CajaMovimientos { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AuditLog>(entity =>
@@ -318,6 +320,7 @@ public partial class TuCreditoContext : DbContext
                 .HasColumnName("domicilio");
             entity.Property(e => e.EsActivo).HasColumnName("esActivo");
             entity.Property(e => e.IdGarante).HasColumnName("idGarante");
+            entity.Property(e => e.IdPrestamista).HasColumnName("idPrestamista");
             entity.Property(e => e.Nombre)
                 .IsRequired()
                 .HasMaxLength(50)
@@ -345,6 +348,33 @@ public partial class TuCreditoContext : DbContext
                 .HasMaxLength(50)
                 .IsUnicode(false)
                 .HasColumnName("descripcion");
+        });
+
+        modelBuilder.Entity<CajaMovimiento>(entity =>
+        {
+            entity.HasKey(e => e.IdMovimiento);
+            entity.ToTable("CajaMovimientos");
+
+            entity.Property(e => e.Tipo).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.Concepto).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.Monto).HasColumnType("decimal(12, 2)");
+            entity.Property(e => e.MedioPago).HasMaxLength(50);
+            entity.Property(e => e.Observaciones).HasMaxLength(500);
+
+            entity.HasOne(d => d.PrestamistaNavigation)
+                .WithMany(p => p.MovimientosCaja)
+                .HasForeignKey(d => d.IdPrestamista)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(d => d.PrestamoNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.IdPrestamo)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(d => d.PagoNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.IdPago)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         OnModelCreatingPartial(modelBuilder);

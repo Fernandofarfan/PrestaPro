@@ -9,6 +9,8 @@ public partial class Prestatario
 {
     public int Dni { get; set; }
 
+    public int IdPrestamista { get; set; }
+
     public string Nombre { get; set; }
 
     public string Apellido { get; set; }

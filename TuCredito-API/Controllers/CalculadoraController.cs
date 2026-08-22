@@ -34,9 +34,9 @@ namespace TuCredito.Controllers;
             {
                 return BadRequest(new { message = ex.Message });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al simular el préstamo.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al simular el préstamo." });
             }
         }
     }

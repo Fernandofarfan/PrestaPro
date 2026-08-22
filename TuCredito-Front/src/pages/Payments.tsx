@@ -267,7 +267,7 @@ export function Payments() {
                       <button
                         onClick={() => exportPaymentVoucherPDF(payment)}
                         className="text-primary-400 hover:text-primary-300 hover:bg-primary-400/10 p-1.5 rounded-lg transition-colors"
-                        title="Ver Comprobante"
+                        title="Descargar Recibo Oficial PDF"
                       >
                         <FileText className="h-4 w-4" />
                       </button>

@@ -17,12 +17,19 @@ import {
   getMonthlyCollections,
   getUpcomingInstallments,
   getRecentTransactions,
-  getCashFlowProjection
+  getCashFlowProjection,
+  getAgingMora
 } from '../services/dashboardService';
 import { Link } from 'react-router-dom';
 
 // Custom Colors for the theme
 const COLORS = ['#A855F7', '#10B981', '#F472B6', '#FBBF24'];
+const AGING_COLORS: Record<string, string> = {
+  '0-30 días': '#10B981',
+  '31-60 días': '#FBBF24',
+  '61-90 días': '#F97316',
+  '+90 días': '#EF4444'
+};
 const THEME_COLORS = {
     grid: '#2A3241',
     text: '#9CA3AF',
@@ -52,6 +59,7 @@ export function Dashboard() {
   const { data: upcomingInstallments } = useQuery({ queryKey: ['upcomingInstallments'], queryFn: getUpcomingInstallments });
   const { data: recentTransactions } = useQuery({ queryKey: ['recentTransactions'], queryFn: getRecentTransactions });
   const { data: cashFlowProjection } = useQuery({ queryKey: ['cashFlowProjection'], queryFn: getCashFlowProjection });
+  const { data: agingMora } = useQuery({ queryKey: ['agingMora'], queryFn: getAgingMora });
 
   return (
     <div className="space-y-8">
@@ -169,7 +177,7 @@ export function Dashboard() {
                                     color: THEME_COLORS.text,
                                     borderRadius: '8px'
                                 }}
-                                formatter={(value: any) => [`$${Number(value).toLocaleString()}`, 'Monto Estimado']}
+                                formatter={(value) => [`$${Number(value).toLocaleString()}`, 'Monto Estimado']}
                                 labelStyle={{ color: THEME_COLORS.text }}
                             />
                             <Bar 
@@ -274,7 +282,7 @@ export function Dashboard() {
                   nameKey="etiqueta"
                   stroke="none"
                 >
-                  {loansByStatus.map((_: any, index: number) => (
+                  {loansByStatus.map((_, index: number) => (
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
@@ -287,6 +295,54 @@ export function Dashboard() {
             ) : (
                 <ChartEmptyState message="No hay préstamos activos" />
             )}
+          </div>
+        </div>
+
+        {/* Aging de Mora (Antigüedad de Deuda) */}
+        <div className="glass-panel rounded-2xl p-6 relative z-10 overflow-visible lg:col-span-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-main">Análisis de Antigüedad de Deuda (Aging de Cartera)</h3>
+                <InfoTooltip content="Segmentación del saldo adeudado según días de atraso: 0-30 días (temprana), 31-60 días (media), 61-90 días (avanzada) y +90 días (judicial / incobrable)." />
+              </div>
+              <p className="text-sm text-muted">Control de riesgo crediticio y mora por tramos de vencimiento</p>
+            </div>
+
+            <div className="flex items-center gap-4 text-sm font-semibold">
+              <div className="px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                Vigente: {formatCurrency(agingMora?.totalCarteraVigente || 0)}
+              </div>
+              <div className="px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                En Mora: {formatCurrency(agingMora?.totalCarteraEnMora || 0)}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {agingMora?.tramos?.map((tramo: any, idx: number) => {
+              const barColor = AGING_COLORS[tramo.rango] || '#A855F7';
+              return (
+                <div key={idx} className="p-4 rounded-xl bg-surfaceHighlight/40 border border-border flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-muted">{tramo.rango}</span>
+                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded" style={{ backgroundColor: `${barColor}20`, color: barColor }}>
+                        {tramo.porcentajeDelTotal}%
+                      </span>
+                    </div>
+                    <div className="text-xl font-bold text-main font-mono">
+                      {formatCurrency(tramo.montoTotal)}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between text-xs text-muted">
+                    <span>{tramo.cantidadCuotas} cuotas</span>
+                    <span>{tramo.cantidadPrestatarios} clientes</span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TuCredito.DTOs.Dashboard;
 using TuCredito.Models;
+using TuCredito.Security;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Services.Implementations;
@@ -8,37 +9,46 @@ namespace TuCredito.Services.Implementations;
     {
         private readonly TuCreditoContext _context;
         private readonly ICuotaService _cuotaService;
+        private readonly ICurrentUserService _currentUser;
 
-        public DashboardService(TuCreditoContext context, ICuotaService cuotaService)
+        public DashboardService(TuCreditoContext context, ICuotaService cuotaService, ICurrentUserService currentUser)
         {
             _context = context;
             _cuotaService = cuotaService;
+            _currentUser = currentUser;
         }
+
+        private IQueryable<Prestamo> PrestamosPropias() =>
+            _context.Prestamos.Where(p => p.IdPrestamista == _currentUser.PrestamistaId);
+
+        private IQueryable<Cuota> CuotasPropias() =>
+            _context.Cuotas.Where(c => c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId);
+
+        private IQueryable<Pago> PagosPropias() =>
+            _context.Pagos.Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId);
 
         public async Task<DashboardKpisDTO> GetKpisAsync(DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
         {
             await _cuotaService.ActualizarCuotasVencidas(cancellationToken);
 
-            var now = DateTime.Now;
-            
             bool hasFilter = from.HasValue || to.HasValue;
             var startDate = from ?? DateTime.MinValue;
             var endDate = to ?? DateTime.MaxValue;
 
-            IQueryable<Prestamo> prestamosQuery = _context.Prestamos;
+            IQueryable<Prestamo> prestamosQuery = PrestamosPropias();
             if (hasFilter)
             {
                 prestamosQuery = prestamosQuery.Where(p => p.FechaOtorgamiento >= startDate && p.FechaOtorgamiento <= endDate);
             }
             var totalPrestado = await prestamosQuery.SumAsync(p => p.MontoOtorgado, cancellationToken);
 
-            var capitalPendiente = await _context.Cuotas
+            var capitalPendiente = await CuotasPropias()
                 .Include(c => c.IdEstadoNavigation)
                 .Where(c => c.IdEstadoNavigation.Descripcion == "Pendiente"
                          || c.IdEstadoNavigation.Descripcion == "Vencida")
                 .SumAsync(c => c.Monto - (c.Interes ?? 0), cancellationToken);
 
-            IQueryable<Pago> pagosQuery = _context.Pagos;
+            IQueryable<Pago> pagosQuery = PagosPropias();
             if (hasFilter)
             {
                 pagosQuery = pagosQuery.Where(p => p.FecPago >= startDate && p.FecPago <= endDate);
@@ -46,24 +56,15 @@ namespace TuCredito.Services.Implementations;
             
             var totalCobrado = await pagosQuery.SumAsync(p => p.Monto);
 
-            var pagosConCuota = await pagosQuery
+            var totalInteresCobrado = await pagosQuery
                 .Join(_context.Cuotas,
                       p => p.IdCuota,
                       c => c.IdCuota,
                       (p, c) => new { PagoMonto = p.Monto, CuotaMonto = c.Monto, CuotaInteres = c.Interes ?? 0 })
-                .ToListAsync(cancellationToken);
+                .Where(x => x.CuotaMonto > 0)
+                .SumAsync(x => x.PagoMonto * x.CuotaInteres / x.CuotaMonto, cancellationToken);
 
-            decimal totalInteresCobrado = 0;
-            foreach (var item in pagosConCuota)
-            {
-                if (item.CuotaMonto > 0)
-                {
-                    var ratio = item.CuotaInteres / item.CuotaMonto;
-                    totalInteresCobrado += item.PagoMonto * ratio;
-                }
-            }
-
-            var totalEnMora = await _context.Cuotas
+            var totalEnMora = await CuotasPropias()
                 .Include(c => c.IdEstadoNavigation)
                 .Where(c => c.IdEstadoNavigation.Descripcion == "Vencida")
                 .SumAsync(c => c.Monto, cancellationToken);
@@ -93,7 +94,7 @@ namespace TuCredito.Services.Implementations;
             var today = DateTime.Today;
             var endDate = today.AddDays(28);
 
-            var cuotas = await _context.Cuotas
+            var cuotas = await CuotasPropias()
                 .Include(c => c.IdEstadoNavigation)
                 .Where(c => c.IdEstadoNavigation.Descripcion == "Pendiente"
                         && c.FecVto >= today && c.FecVto <= endDate)
@@ -118,7 +119,7 @@ namespace TuCredito.Services.Implementations;
 
         public async Task<List<SerieTiempoDTO>> GetEvolucionColocacionAsync(DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
         {
-             var query = _context.Prestamos.AsQueryable();
+             var query = PrestamosPropias();
 
             if (from.HasValue)
                 query = query.Where(p => p.FechaOtorgamiento >= from.Value);
@@ -142,7 +143,7 @@ namespace TuCredito.Services.Implementations;
         public async Task<List<GraficoDatoDTO>> GetComposicionRiesgoAsync(CancellationToken cancellationToken = default)
         {
             var today = DateTime.Today;
-            var vencidas = await _context.Cuotas
+            var vencidas = await CuotasPropias()
                 .Include(c => c.IdEstadoNavigation)
                 .Where(c => c.IdEstadoNavigation.Descripcion == "Vencida")
                 .Select(c => new { c.FecVto, c.Monto })
@@ -159,7 +160,7 @@ namespace TuCredito.Services.Implementations;
 
         public async Task<List<GraficoDatoDTO>> GetPrestamosPorEstadoAsync(CancellationToken cancellationToken = default)
         {
-            return await _context.Prestamos
+            return await PrestamosPropias()
                 .Include(p => p.IdEstadoNavigation)
                 .GroupBy(p => p.IdEstadoNavigation.Descripcion)
                 .Select(g => new GraficoDatoDTO
@@ -172,7 +173,7 @@ namespace TuCredito.Services.Implementations;
 
         public async Task<List<SerieTiempoDTO>> GetFlujoCobranzasAsync(DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
         {
-            var query = _context.Pagos.AsQueryable();
+            var query = PagosPropias();
 
             if (from.HasValue)
                 query = query.Where(p => p.FecPago >= from.Value);
@@ -201,6 +202,7 @@ namespace TuCredito.Services.Implementations;
                 join cl in _context.Prestatarios on p.DniPrestatario equals cl.Dni
                 join ec in _context.EstadosCuotas on c.IdEstado equals ec.IdEstado
                 where ec.Descripcion == "Vencida"
+                      && p.IdPrestamista == _currentUser.PrestamistaId
                 select new MorosidadDetalleDTO
                 {
                     Cliente = cl.Nombre + " " + cl.Apellido,
@@ -225,6 +227,7 @@ namespace TuCredito.Services.Implementations;
                 where ec.Descripcion == "Pendiente"
                       && c.FecVto >= today
                       && c.FecVto <= limitDate
+                      && p.IdPrestamista == _currentUser.PrestamistaId
                 select new CuotaVencerDTO
                 {
                     IdCuota = c.IdCuota,
@@ -243,7 +246,7 @@ namespace TuCredito.Services.Implementations;
 
         public async Task<List<TransactionDTO>> GetRecentTransactionsAsync(CancellationToken cancellationToken = default)
         {
-            var loans = await _context.Prestamos
+            var loans = await PrestamosPropias()
                 .Include(p => p.DniPrestatarioNavigation)
                 .Include(p => p.IdEstadoNavigation)
                 .OrderByDescending(p => p.FechaOtorgamiento)
@@ -258,7 +261,7 @@ namespace TuCredito.Services.Implementations;
                 })
                 .ToListAsync(cancellationToken);
 
-            var payments = await _context.Pagos
+            var payments = await PagosPropias()
                 .Include(p => p.IdCuotaNavigation)
                     .ThenInclude(c => c.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.DniPrestatarioNavigation)
@@ -282,7 +285,7 @@ namespace TuCredito.Services.Implementations;
 
         public async Task<List<GraficoDatoDTO>> GetRankingClientesDeudaAsync(CancellationToken cancellationToken = default)
         {
-            return await _context.Cuotas
+            return await CuotasPropias()
                 .Include(c => c.IdEstadoNavigation)
                 .Include(c => c.IdPrestamoNavigation)
                     .ThenInclude(p => p.DniPrestatarioNavigation)
@@ -307,7 +310,7 @@ namespace TuCredito.Services.Implementations;
 
         public async Task<AnalistaTasaDTO> GetAnalisisTasasAsync(CancellationToken cancellationToken = default)
         {
-            var prestamos = await _context.Prestamos.ToListAsync(cancellationToken);
+            var prestamos = await PrestamosPropias().ToListAsync(cancellationToken);
 
             if (!prestamos.Any())
                 return new AnalistaTasaDTO();
@@ -328,11 +331,11 @@ namespace TuCredito.Services.Implementations;
 
         public async Task<List<SerieTiempoDTO>> GetEvolucionSaldoAsync(CancellationToken cancellationToken = default)
         {
-            var loans = await _context.Prestamos
+            var loans = await PrestamosPropias()
                 .Select(p => new { p.FechaOtorgamiento.Year, p.FechaOtorgamiento.Month, Monto = p.MontoOtorgado })
                 .ToListAsync(cancellationToken);
 
-            var payments = await _context.Pagos
+            var payments = await PagosPropias()
                 .Select(p => new { p.FecPago.Year, p.FecPago.Month, Monto = -p.Monto })
                 .ToListAsync(cancellationToken);
 
@@ -356,5 +359,63 @@ namespace TuCredito.Services.Implementations;
             }
 
             return result;
+        }
+
+        public async Task<AgingMoraDTO> GetAgingMoraAsync(CancellationToken cancellationToken = default)
+        {
+            await _cuotaService.ActualizarCuotasVencidas(cancellationToken);
+
+            var cuotasPendientes = await CuotasPropias()
+                .Include(c => c.IdEstadoNavigation)
+                .Include(c => c.IdPrestamoNavigation)
+                .Where(c => c.IdEstadoNavigation.Descripcion == "Pendiente" || c.IdEstadoNavigation.Descripcion == "Vencida")
+                .ToListAsync(cancellationToken);
+
+            var today = DateTime.Today;
+
+            var cuotasConAtraso = cuotasPendientes.Select(c => new
+            {
+                Cuota = c,
+                Monto = c.SaldoPendiente ?? c.Monto,
+                DiasAtraso = (today - c.FecVto.Date).Days,
+                Dni = c.IdPrestamoNavigation.DniPrestatario
+            }).ToList();
+
+            var tramoAlDia = cuotasConAtraso.Where(x => x.DiasAtraso <= 0).ToList();
+            var tramo1a30 = cuotasConAtraso.Where(x => x.DiasAtraso >= 1 && x.DiasAtraso <= 30).ToList();
+            var tramo31a60 = cuotasConAtraso.Where(x => x.DiasAtraso >= 31 && x.DiasAtraso <= 60).ToList();
+            var tramo61a90 = cuotasConAtraso.Where(x => x.DiasAtraso >= 61 && x.DiasAtraso <= 90).ToList();
+            var tramoMas90 = cuotasConAtraso.Where(x => x.DiasAtraso > 90).ToList();
+
+            decimal totalCartera = cuotasConAtraso.Sum(x => x.Monto);
+            decimal totalEnMora = tramo1a30.Sum(x => x.Monto) + tramo31a60.Sum(x => x.Monto) + tramo61a90.Sum(x => x.Monto) + tramoMas90.Sum(x => x.Monto);
+            decimal totalVigente = tramoAlDia.Sum(x => x.Monto);
+
+            TramoMoraDTO BuildTramo(string rango, List<dynamic> items)
+            {
+                decimal monto = items.Sum(x => (decimal)x.Monto);
+                return new TramoMoraDTO
+                {
+                    Rango = rango,
+                    MontoTotal = monto,
+                    CantidadCuotas = items.Count,
+                    CantidadPrestatarios = items.Select(x => (int)x.Dni).Distinct().Count(),
+                    PorcentajeDelTotal = totalCartera > 0 ? Math.Round((monto / totalCartera) * 100m, 1) : 0
+                };
+            }
+
+            return new AgingMoraDTO
+            {
+                TotalCarteraVigente = totalVigente,
+                TotalCarteraEnMora = totalEnMora,
+                Tramos = new List<TramoMoraDTO>
+                {
+                    BuildTramo("Al Día", tramoAlDia.Cast<dynamic>().ToList()),
+                    BuildTramo("1 - 30 Días", tramo1a30.Cast<dynamic>().ToList()),
+                    BuildTramo("31 - 60 Días", tramo31a60.Cast<dynamic>().ToList()),
+                    BuildTramo("61 - 90 Días", tramo61a90.Cast<dynamic>().ToList()),
+                    BuildTramo("+90 Días", tramoMas90.Cast<dynamic>().ToList())
+                }
+            };
         }
     }

@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Caching.Memory;
 using TuCredito.Models.EntidadesApisTerceros;
 using TuCredito.Models.Enums;
 using TuCredito.Services.Interfaces.Clients;
@@ -9,14 +10,22 @@ namespace TuCredito.Services.Implementations.Clients;
     public class BcraDeudoresService : IBcraDeudoresService
     {
         private readonly HttpClient _httpClient;
+        private readonly IMemoryCache _cache;
 
-        public BcraDeudoresService(HttpClient httpClient)
+        private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(15);
+
+        public BcraDeudoresService(HttpClient httpClient, IMemoryCache cache)
         {
             _httpClient = httpClient;
+            _cache = cache;
         }
 
-        public async Task<DeudaResponse> GetDeudasByCuitAsync(long cuit, CancellationToken cancellationToken = default)
+        public async Task<DeudaResponse?> GetDeudasByCuitAsync(long cuit, CancellationToken cancellationToken = default)
         {
+            var cacheKey = $"bcra-deudas-{cuit}";
+            if (_cache.TryGetValue<DeudaResponse>(cacheKey, out var cached) && cached is not null)
+                return cached;
+
             var requestUrl = $"Deudas/{cuit}";
 
             try
@@ -46,7 +55,7 @@ namespace TuCredito.Services.Implementations.Clients;
                 {
                     Cuit = bcraResponse.Results.Identificacion,
                     Deudas = bcraResponse.Results.Periodos?
-                        .SelectMany(p => p.Entidades)
+                        .SelectMany(p => p.Entidades ?? new List<BcraEntidad>())
                         .Select(e => new EntidadDeuda
                         {
                             Entidad = e.Entidad,
@@ -57,6 +66,8 @@ namespace TuCredito.Services.Implementations.Clients;
                             DiasAtraso = e.DiasAtrasoPago
                         }).ToList() ?? new List<EntidadDeuda>()
                 };
+
+                _cache.Set(cacheKey, resultado, CacheDuration);
 
                 return resultado;
             }

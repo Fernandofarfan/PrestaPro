@@ -1,13 +1,18 @@
 import api from '../lib/axios';
 import { SimulacionPrestamoEntryDTO, SimulacionPrestamoOutputDTO, PrestamoDTO, ResumenPrestamoDTO } from '../types';
 
+export interface CreateLoanResponse {
+  message: string;
+  idPrestamo?: number;
+}
+
 export const simulateLoan = async (data: SimulacionPrestamoEntryDTO): Promise<SimulacionPrestamoOutputDTO> => {
-  const response = await api.post('/calculator/simulate', data);
+  const response = await api.post<SimulacionPrestamoOutputDTO>('/calculator/simulate', data);
   return response.data;
 };
 
-export const createLoan = async (data: PrestamoDTO) => {
-  const response = await api.post('/loans', data);
+export const createLoan = async (data: PrestamoDTO): Promise<CreateLoanResponse> => {
+  const response = await api.post<CreateLoanResponse>('/loans', data);
   return response.data;
 };
 
@@ -49,3 +54,14 @@ export const archiveLoan = async (id: number): Promise<void> => {
 export const deleteLoan = async (id: number): Promise<void> => {
   await api.delete(`/loans/${id}`);
 };
+
+export const getRefinanciacionPreview = async (id: number) => {
+  const response = await api.get(`/loans/${id}/refinanciar-preview`);
+  return response.data;
+};
+
+export const refinanciarLoan = async (dto: any): Promise<PrestamoDTO> => {
+  const response = await api.post<PrestamoDTO>('/loans/refinanciar', dto);
+  return response.data;
+};
+

@@ -1,9 +1,15 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using TuCredito.Controllers;
 using TuCredito.DTOs;
 using TuCredito.Models;
-
+using TuCredito.Security;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Services.Implementations
@@ -13,30 +19,31 @@ namespace TuCredito.Services.Implementations
         private readonly TuCreditoContext _context;        
         private readonly ICalculadoraService _calculadora;
         private readonly IMapper _mapper;
-        private readonly DbSet<Prestamo> _prestamo;
         private readonly IPrestamistaService _prestamista;
-
-
-
+        private readonly ICurrentUserService _currentUser;
 
         public PrestamoService(
             TuCreditoContext context,
             IMapper mapper,
             ICalculadoraService calculadora,
-            IPrestamistaService prestamista)  
+            IPrestamistaService prestamista,
+            ICurrentUserService currentUser)  
         {
             _context = context;
             _mapper = mapper;
             _calculadora = calculadora;
-            _prestamo = context.Set<Prestamo>();
             _prestamista = prestamista;
-
+            _currentUser = currentUser;
         }
 
         public async Task<List<PrestamoDTO>> GetAll(CancellationToken cancellationToken = default)
         {
-            var Lista = await _context.Prestamos.ToListAsync(cancellationToken);
-            return _mapper.Map<List<PrestamoDTO>>(Lista);
+            var lista = await _context.Prestamos
+                .Include(p => p.DniPrestatarioNavigation)
+                .Where(p => p.IdPrestamista == _currentUser.PrestamistaId)
+                .OrderByDescending(p => p.FechaOtorgamiento)
+                .ToListAsync(cancellationToken);
+            return _mapper.Map<List<PrestamoDTO>>(lista);
         }
 
         public async Task<PrestamoDTO> GetPrestamoById(int id, CancellationToken cancellationToken = default)
@@ -45,7 +52,7 @@ namespace TuCredito.Services.Implementations
 
             var prestamo = await _context.Prestamos
                 .Include(p => p.DniPrestatarioNavigation)
-                .FirstOrDefaultAsync(p => p.IdPrestamo == id, cancellationToken);
+                .FirstOrDefaultAsync(p => p.IdPrestamo == id && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
 
             if (prestamo == null) throw new Exception("Préstamo no encontrado");
 
@@ -57,16 +64,10 @@ namespace TuCredito.Services.Implementations
             if (mesVto.HasValue && (mesVto.Value > 12 || mesVto.Value < 1))
                 throw new ArgumentException("El mes debe estar contenido entre 1 y 12");
 
-            if (estado.HasValue && estado.Value == 2 && mesVto.HasValue && anio.HasValue)
-            {
-                var fechaFiltro = new DateTime(anio.Value, mesVto.Value, 1);
-                if (fechaFiltro > DateTime.Today)
-                    throw new ArgumentException("Solo se pueden consultar cuotas posteriores para préstamos activos");
-            }
-
             var query = _context.Prestamos
                 .Include(p => p.DniPrestatarioNavigation)
                 .Include(p => p.Cuota)
+                .Where(p => p.IdPrestamista == _currentUser.PrestamistaId)
                 .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(nombre))
@@ -81,7 +82,7 @@ namespace TuCredito.Services.Implementations
                 }
             }
 
-            if (estado.HasValue)
+            if (estado.HasValue && estado.Value > 0)
                 query = query.Where(p => p.IdEstado == estado.Value);
 
             if (mesVto.HasValue && anio.HasValue)
@@ -91,10 +92,9 @@ namespace TuCredito.Services.Implementations
                     c.FecVto.Year == anio.Value));
             }
 
-            var resultado = await query.ToListAsync(cancellationToken);
+            var resultado = await query.OrderByDescending(p => p.FechaOtorgamiento).ToListAsync(cancellationToken);
             return _mapper.Map<List<PrestamoDTO>>(resultado);
         }
-        
 
         public async Task<bool> PostPrestamo(PrestamoDTO nvoPrestamo, CancellationToken cancellationToken = default)
         {
@@ -114,12 +114,18 @@ namespace TuCredito.Services.Implementations
                 throw new ArgumentException("El DNI ingresado no está registrado");
 
             var entidad = _mapper.Map<Prestamo>(nvoPrestamo);
-
             entidad.IdPrestamista = await _prestamista.ObtenerIdUsuarioLogueado(cancellationToken);
-
             entidad.SaldoRestante = entidad.MontoOtorgado;
 
-            entidad.FechaFinEstimada = entidad.FechaOtorgamiento.AddMonths(entidad.CantidadCtas);
+            if (entidad.FrecuenciaPago <= 0) entidad.FrecuenciaPago = 1;
+
+            entidad.FechaFinEstimada = entidad.FrecuenciaPago switch
+            {
+                2 => entidad.FechaOtorgamiento.AddDays(15 * entidad.CantidadCtas), // Quincenal
+                3 => entidad.FechaOtorgamiento.AddDays(7 * entidad.CantidadCtas),  // Semanal
+                4 => entidad.FechaOtorgamiento.AddDays(entidad.CantidadCtas),      // Diario
+                _ => entidad.FechaOtorgamiento.AddMonths(entidad.CantidadCtas)     // Mensual
+            };
 
             if (entidad.FechaOtorgamiento > DateTime.Now)
                 throw new ArgumentException("La fecha de otorgamiento no puede ser futura");
@@ -143,27 +149,41 @@ namespace TuCredito.Services.Implementations
                 throw new ArgumentException("Ingrese una tasa de interés");
 
             entidad.Cuota ??= new List<Cuota>();
-
             GenerarCuotas(entidad);
 
             _context.Prestamos.Add(entidad);
             await _context.SaveChangesAsync(cancellationToken);
 
+            // Registro automático de Egreso en Caja
+            _context.CajaMovimientos.Add(new CajaMovimiento
+            {
+                IdPrestamista = entidad.IdPrestamista,
+                Fecha = entidad.FechaOtorgamiento.Date,
+                Tipo = "Egreso",
+                Concepto = $"Desembolso Préstamo #{entidad.IdPrestamo} - {nvoPrestamo.NombrePrestatario}",
+                Monto = entidad.MontoOtorgado,
+                MedioPago = "Efectivo",
+                IdPrestamo = entidad.IdPrestamo,
+                FechaCreacion = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync(cancellationToken);
+
             return true;
         }
-        
 
         public async Task<bool> SoftDelete(int id, CancellationToken cancellationToken = default)
         {
             if (id <= 0) throw new ArgumentException("ID inválido");
 
             var prestamo = await _context.Prestamos.FindAsync(new object[] { id }, cancellationToken);
-            if (prestamo == null) throw new ArgumentException("El préstamo indicado no existe");
+            if (prestamo == null || prestamo.IdPrestamista != _currentUser.PrestamistaId)
+                throw new ArgumentException("El préstamo indicado no existe");
 
             if (prestamo.IdEstado == 2) throw new ArgumentException("El préstamo ya se encuentra finalizado");
             if (prestamo.IdEstado == 3) throw new ArgumentException("El préstamo indicado está eliminado");
 
-            if (await TienePagosPendientes(id, cancellationToken)) throw new ArgumentException("No se pueden finalizar préstamos que aún tengan pagos pendientes");
+            if (await TienePagosPendientes(id, cancellationToken))
+                throw new ArgumentException("No se pueden finalizar préstamos que aún tengan pagos pendientes");
 
             prestamo.IdEstado = 2;
             await _context.SaveChangesAsync(cancellationToken);
@@ -176,9 +196,13 @@ namespace TuCredito.Services.Implementations
             if (id <= 0) throw new ArgumentException("ID inválido");
 
             var prestamo = await _context.Prestamos.FindAsync(new object[] { id }, cancellationToken);
-            if (prestamo == null) throw new ArgumentException("El préstamo indicado no existe");
+            if (prestamo == null || prestamo.IdPrestamista != _currentUser.PrestamistaId)
+                throw new ArgumentException("El préstamo indicado no existe");
 
             if (prestamo.IdEstado == 3) throw new ArgumentException("El préstamo ya se encuentra eliminado");
+
+            if (await TienePagosPendientes(id, cancellationToken))
+                throw new ArgumentException("No se pueden eliminar préstamos que aún tengan pagos pendientes");
 
             prestamo.IdEstado = 3;
             await _context.SaveChangesAsync(cancellationToken);
@@ -188,12 +212,18 @@ namespace TuCredito.Services.Implementations
 
         private async Task<bool> TienePagosPendientes(int idPrestamo, CancellationToken cancellationToken)
         {
-            return await _context.Cuotas
+            var cuotas = await _context.Cuotas
                 .Where(c => c.IdPrestamo == idPrestamo)
-                .AnyAsync(c =>
-                    (_context.Pagos
-                        .Where(p => p.IdCuota == c.IdCuota)
-                        .Sum(p => (decimal?)p.Monto) ?? 0m) < c.Monto, cancellationToken);
+                .ToListAsync(cancellationToken);
+
+            var totalesPagados = await _context.Pagos
+                .Where(p => p.IdCuotaNavigation.IdPrestamo == idPrestamo)
+                .GroupBy(p => p.IdCuota)
+                .Select(g => new { IdCuota = g.Key, Total = g.Sum(p => (decimal?)p.Monto) ?? 0m })
+                .ToDictionaryAsync(x => x.IdCuota, x => x.Total, cancellationToken);
+
+            return cuotas.Any(c =>
+                (totalesPagados.TryGetValue(c.IdCuota, out var total) ? total : 0m) < c.Monto);
         }
 
         public void GenerarCuotas(Prestamo prestamo)
@@ -204,7 +234,8 @@ namespace TuCredito.Services.Implementations
                 CantidadCuotas = prestamo.CantidadCtas,
                 InteresMensual = prestamo.TasaInteres,
                 FechaInicio = prestamo.FechaOtorgamiento,
-                IdSistAmortizacion = prestamo.IdSistAmortizacion
+                IdSistAmortizacion = prestamo.IdSistAmortizacion,
+                FrecuenciaPago = prestamo.FrecuenciaPago
             });
 
             prestamo.Cuota ??= new List<Cuota>();
@@ -224,12 +255,12 @@ namespace TuCredito.Services.Implementations
             }
         }
 
-
         public async Task<Prestamo> GetPrestamoEntityById(int id, CancellationToken cancellationToken = default)
         {
             if (id <= 0) throw new ArgumentException("ID inválido");
 
-            var prestamo = await _context.Prestamos.FindAsync(new object[] { id }, cancellationToken);
+            var prestamo = await _context.Prestamos
+                .FirstOrDefaultAsync(p => p.IdPrestamo == id && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
             if (prestamo == null) throw new Exception("Préstamo no encontrado");
 
             return prestamo;
@@ -237,22 +268,22 @@ namespace TuCredito.Services.Implementations
 
         private int CalcularMesesActivo(DateTime inicio, DateTime fin)
         {
-            return (fin.Year - inicio.Year) * 12 + fin.Month - inicio.Month + 1;
+            return (fin.Year - inicio.Year) * 12 + fin.Month - inicio.Month;
         }
-
 
         public async Task<ResumenPrestamoDTO> GetResumenPrestamo(int prestamoId, CancellationToken cancellationToken = default)
         {
             if (prestamoId <= 0) throw new ArgumentException("ID inválido");
 
-            var prestamo = await _context.Prestamos.FindAsync(new object[] { prestamoId }, cancellationToken);
+            var prestamo = await _context.Prestamos
+                .FirstOrDefaultAsync(p => p.IdPrestamo == prestamoId && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
             if (prestamo == null) throw new Exception("Préstamo no encontrado");
 
             var cuotas = await _context.Cuotas
                 .Where(c => c.IdPrestamo == prestamoId)
                 .ToListAsync(cancellationToken);
 
-            var cuotasSaldadas = cuotas.Where(c => c.IdEstado == 2).ToList(); // 2 = Saldada (según tu lógica)
+            var cuotasSaldadas = cuotas.Where(c => c.IdEstado == 2).ToList();
 
             var pagos = await _context.Pagos
                 .Where(p => _context.Cuotas.Any(c => c.IdCuota == p.IdCuota && c.IdPrestamo == prestamoId))
@@ -273,7 +304,115 @@ namespace TuCredito.Services.Implementations
                 EstadoPrestamo = prestamo.IdEstado
             };
         }
+
+        public async Task<RefinanciacionPreviewDTO> GetRefinanciacionPreview(int prestamoId, CancellationToken cancellationToken = default)
+        {
+            if (prestamoId <= 0) throw new ArgumentException("ID inválido");
+
+            var prestamo = await _context.Prestamos
+                .Include(p => p.Cuota)
+                .FirstOrDefaultAsync(p => p.IdPrestamo == prestamoId && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
+
+            if (prestamo == null) throw new ArgumentException("Préstamo no encontrado");
+
+            var prestamista = await _context.Prestamistas.FindAsync(new object[] { _currentUser.PrestamistaId }, cancellationToken);
+            decimal tasaMora = prestamista?.TasaMoraDiaria ?? 1.0m;
+            int diasGracia = prestamista?.DiasGracia ?? 0;
+
+            var cuotasPendientes = prestamo.Cuota.Where(c => c.IdEstado == 1 || c.IdEstado == 3).ToList();
+            var cuotasVencidas = cuotasPendientes.Where(c => c.FecVto.Date < DateTime.Today).ToList();
+
+            decimal capitalPendiente = cuotasPendientes.Sum(c => c.SaldoPendiente ?? c.Monto - (c.Interes ?? 0));
+            decimal interesesPendientes = cuotasPendientes.Sum(c => c.Interes ?? 0);
+            decimal moraAcumulada = 0;
+
+            foreach (var cv in cuotasVencidas)
+            {
+                moraAcumulada += _calculadora.CalcularInteresMoratorio(cv.Monto, cv.FecVto, DateTime.Today, tasaMora, diasGracia);
+            }
+
+            decimal totalDeuda = cuotasPendientes.Sum(c => c.SaldoPendiente ?? c.Monto) + moraAcumulada;
+
+            return new RefinanciacionPreviewDTO
+            {
+                IdPrestamoOriginal = prestamoId,
+                CapitalPendiente = capitalPendiente,
+                InteresesPendientes = interesesPendientes,
+                PunitoriosMora = moraAcumulada,
+                DeudaTotalConsolidada = totalDeuda,
+                QuitaPropuesta = 0,
+                NuevoMontoAFinanciar = totalDeuda,
+                CuotasPendientesCount = cuotasPendientes.Count,
+                CuotasVencidasCount = cuotasVencidas.Count
+            };
+        }
+
+        public async Task<PrestamoDTO> RefinanciarPrestamo(RefinanciarPrestamoRequestDTO dto, CancellationToken cancellationToken = default)
+        {
+            if (dto == null) throw new ArgumentNullException(nameof(dto));
+
+            var preview = await GetRefinanciacionPreview(dto.IdPrestamoAnterior, cancellationToken);
+
+            var prestamoAnterior = await _context.Prestamos
+                .Include(p => p.DniPrestatarioNavigation)
+                .Include(p => p.Cuota)
+                .FirstOrDefaultAsync(p => p.IdPrestamo == dto.IdPrestamoAnterior && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
+
+            if (prestamoAnterior == null) throw new ArgumentException("El préstamo a refinanciar no existe");
+
+            decimal quita = dto.DescuentoQuitaMora ?? 0;
+            decimal nuevoCapital = Math.Max(1, preview.DeudaTotalConsolidada - quita);
+
+            using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            try
+            {
+                // 1. Marcar préstamo anterior como Refinanciado (5)
+                prestamoAnterior.IdEstado = 5; // Refinanciado
+                foreach (var c in prestamoAnterior.Cuota.Where(c => c.IdEstado == 1 || c.IdEstado == 3))
+                {
+                    c.IdEstado = 4; // Reprogramada / Refinanciada
+                }
+
+                // 2. Crear nuevo préstamo refinanciado
+                var nuevoPrestamo = new Prestamo
+                {
+                    DniPrestatario = prestamoAnterior.DniPrestatario,
+                    IdPrestamista = _currentUser.PrestamistaId,
+                    MontoOtorgado = nuevoCapital,
+                    SaldoRestante = nuevoCapital,
+                    CantidadCtas = dto.CantidadCuotasNuevas,
+                    TasaInteres = dto.NuevaTasaInteres,
+                    FrecuenciaPago = dto.FrecuenciaPago <= 0 ? 1 : dto.FrecuenciaPago,
+                    IdSistAmortizacion = dto.IdSistAmortizacion <= 0 ? 1 : dto.IdSistAmortizacion,
+                    IdEstado = 1, // Activo
+                    FechaOtorgamiento = DateTime.Today,
+                    Fec1erVto = dto.Fecha1erVencimiento ?? DateTime.Today.AddMonths(1),
+                    Moneda = prestamoAnterior.Moneda,
+                    Cuota = new List<Cuota>()
+                };
+
+                nuevoPrestamo.FechaFinEstimada = nuevoPrestamo.FrecuenciaPago switch
+                {
+                    2 => nuevoPrestamo.FechaOtorgamiento.AddDays(15 * nuevoPrestamo.CantidadCtas),
+                    3 => nuevoPrestamo.FechaOtorgamiento.AddDays(7 * nuevoPrestamo.CantidadCtas),
+                    4 => nuevoPrestamo.FechaOtorgamiento.AddDays(nuevoPrestamo.CantidadCtas),
+                    _ => nuevoPrestamo.FechaOtorgamiento.AddMonths(nuevoPrestamo.CantidadCtas)
+                };
+
+                GenerarCuotas(nuevoPrestamo);
+
+                _context.Prestamos.Add(nuevoPrestamo);
+                await _context.SaveChangesAsync(cancellationToken);
+
+                await transaction.CommitAsync(cancellationToken);
+
+                return _mapper.Map<PrestamoDTO>(nuevoPrestamo);
+            }
+            catch
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
+            }
+        }
     }
 }
-    
-

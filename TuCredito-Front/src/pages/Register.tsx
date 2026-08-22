@@ -4,24 +4,33 @@ import api from '../lib/axios';
 import { useNavigate, Link } from 'react-router-dom';
 import { Loader2, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { getErrorMessage } from '../utils/apiError';
+
+interface RegisterFormData {
+  nombre: string;
+  apellido: string;
+  correo: string;
+  usuario: string;
+  contrasenia: string;
+}
 
 export function Register() {
   const navigate = useNavigate();
   const { addToast } = useToast();
-  const { register, handleSubmit, formState: { errors } } = useForm();
+  const { register, handleSubmit, formState: { errors } } = useForm<RegisterFormData>();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: RegisterFormData) => {
     setIsLoading(true);
     setError('');
     try {
       await api.post('/lenders/register', data);
       addToast('Registro exitoso. Por favor inicia sesión', 'success');
       navigate('/login');
-    } catch (err: any) {
-      const msg = err.response?.data?.message || 'Error al registrar el usuario';
+    } catch (err) {
+      const msg = getErrorMessage(err, 'Error al registrar el usuario');
       setError(msg);
       addToast(msg, 'error');
     } finally {
@@ -40,9 +49,9 @@ export function Register() {
       <div className="w-full max-w-md space-y-8 glass-panel p-8 relative z-10">
         <div className="text-center">
           <div className="mx-auto h-16 w-16 rounded-2xl bg-gradient-to-tr from-primary-600 to-accent-pink flex items-center justify-center mb-4 shadow-lg shadow-primary-500/20">
-            <span className="font-bold text-white text-3xl">T</span>
+            <span className="font-bold text-white text-3xl">P</span>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-main">Tu Crédito</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-main">PrestaPro</h1>
           <p className="mt-2 text-sm text-muted">Crea una cuenta para comenzar</p>
         </div>
         

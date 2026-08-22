@@ -4,6 +4,13 @@ export interface Prestamista {
   apellido: string;
   usuario: string;
   correo: string;
+  nombreFantasia?: string;
+  cuit?: string;
+  direccion?: string;
+  telefono?: string;
+  tasaMoraDiaria?: number;
+  diasGracia?: number;
+  politicaCobranza?: string;
 }
 
 export interface PrestamistaLoginResponse {
@@ -44,11 +51,12 @@ export interface PrestamoDTO {
   nombrePrestatario: string;
   montoOtorgado: number;
   cantidadCtas: number;
-  idEstado: number; // 1: Pendiente, 2: Activo, etc.
+  idEstado: number; // 1: Activo, 2: Finalizado, 3: Eliminado, 4: Archivado, 5: Refinanciado
   fechaOtorgamiento: string;
   fec1erVto: string;
-  idSistAmortizacion: number; // 1: Francés, etc.
+  idSistAmortizacion: number; // 1: Francés, 2: Alemán, 3: Americano, 4: Directo
   tasaInteres: number;
+  frecuenciaPago?: number; // 1: Mensual, 2: Quincenal, 3: Semanal, 4: Diario
   moneda: string;
 }
 
@@ -92,6 +100,7 @@ export interface SimulacionPrestamoEntryDTO {
   fechaInicio?: string;
   redondeoMultiplo?: number;
   idSistAmortizacion?: number;
+  frecuenciaPago?: number;
   moneda?: string;
 }
 
@@ -108,6 +117,7 @@ export interface SimulacionPrestamoOutputDTO {
   montoCuota: number;
   totalAPagar: number;
   detalleCuotas: CuotaSimuladaDTO[];
+  tasaEfectivaAnual?: number;
   nuevoTotalAPagar?: number;
   ahorroPorPagoAnticipado?: number;
 }
@@ -123,7 +133,6 @@ export interface SerieTiempoDTO {
   valor: number;
 }
 
-// Nuevos tipos agregados
 export interface CuotaInputDTO {
   idPrestamo: number;
   monto: number;
@@ -186,6 +195,20 @@ export interface MorosidadDetalleDTO {
   montoAdeudado: number;
 }
 
+export interface TramoMoraDTO {
+  rango: string;
+  montoTotal: number;
+  cantidadCuotas: number;
+  cantidadPrestatarios: number;
+  porcentajeDelTotal: number;
+}
+
+export interface AgingMoraDTO {
+  totalCarteraVigente: number;
+  totalCarteraEnMora: number;
+  tramos: TramoMoraDTO[];
+}
+
 export interface AnalistaTasaDTO {
   tasaPromedioGlobal: number;
   distribucionPorRango: GraficoDatoDTO[];
@@ -197,4 +220,77 @@ export interface TransactionDTO {
   amount: number;
   entityName: string;
   status: string;
+}
+
+export interface AuditLog {
+  id: number;
+  entityName: string;
+  action: string;
+  timestamp: string;
+  userId: string;
+  entityId: string;
+}
+
+export interface AuditLogResponse {
+  total: number;
+  pagina: number;
+  tamano: number;
+  items: AuditLog[];
+}
+
+// Tipos del Módulo de Caja y Tesorería
+export interface CajaMovimientoDTO {
+  idMovimiento: number;
+  fecha: string;
+  tipo: 'Ingreso' | 'Egreso';
+  concepto: string;
+  monto: number;
+  medioPago?: string;
+  idPrestamo?: number;
+  idPago?: number;
+  observaciones?: string;
+  fechaCreacion: string;
+}
+
+export interface NuevoMovimientoCajaDTO {
+  tipo: 'Ingreso' | 'Egreso';
+  concepto: string;
+  monto: number;
+  medioPago?: string;
+  observaciones?: string;
+}
+
+export interface ResumenCajaDTO {
+  fecha: string;
+  saldoTotal: number;
+  saldoEfectivo: number;
+  saldoBancos: number;
+  ingresosDelDia: number;
+  egresosDelDia: number;
+  cobranzasMonto: number;
+  prestamosOtorgadosMonto: number;
+  movimientosRecientes: CajaMovimientoDTO[];
+}
+
+// Tipos de Refinanciación
+export interface RefinanciarPrestamoRequestDTO {
+  idPrestamoAnterior: number;
+  cantidadCuotasNuevas: number;
+  nuevaTasaInteres: number;
+  idSistAmortizacion?: number;
+  frecuenciaPago?: number;
+  fecha1erVencimiento?: string;
+  descuentoQuitaMora?: number;
+}
+
+export interface RefinanciacionPreviewDTO {
+  idPrestamoOriginal: number;
+  capitalPendiente: number;
+  interesesPendientes: number;
+  punitoriosMora: number;
+  deudaTotalConsolidada: number;
+  quitaPropuesta: number;
+  nuevoMontoAFinanciar: number;
+  cuotasPendientesCount: number;
+  cuotasVencidasCount: number;
 }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using TuCredito.DTOs;
 using TuCredito.Models;
+using TuCredito.Security;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Services.Implementations
@@ -11,11 +12,13 @@ namespace TuCredito.Services.Implementations
     {
         private readonly TuCreditoContext _context;
         private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly ICurrentUserService _currentUser;
 
-        public PrestatarioService(TuCreditoContext context, IHttpContextAccessor httpContextAccessor)
+        public PrestatarioService(TuCreditoContext context, IHttpContextAccessor httpContextAccessor, ICurrentUserService currentUser)
         {
             _context = context;
             _httpContextAccessor = httpContextAccessor;
+            _currentUser = currentUser;
         }
 
         private bool IsDemoUser()
@@ -34,6 +37,9 @@ namespace TuCredito.Services.Implementations
         public async Task<int> CrearAsync(Prestatario prestatario, CancellationToken cancellationToken = default)
         {
             if (prestatario == null) throw new ArgumentNullException(nameof(prestatario));
+
+            if (prestatario.IdPrestamista <= 0)
+                prestatario.IdPrestamista = _currentUser.PrestamistaId;
 
             if (IsDemoUser() && IsSeedData(prestatario.Dni))
                 throw new InvalidOperationException("No se pueden crear prestatarios con DNI reservado para datos de prueba (10000001-10000020).");
@@ -82,34 +88,28 @@ namespace TuCredito.Services.Implementations
             return prestatario.Dni;
         }
 
-        public async Task<bool> ActualizarAsync(Prestatario prestatario, CancellationToken cancellationToken = default)
+        public async Task<bool> ActualizarAsync(int dni, PrestatarioUpdateDTO dto, CancellationToken cancellationToken = default)
         {
-            if (prestatario == null) throw new ArgumentNullException(nameof(prestatario));
+            if (dto == null) throw new ArgumentNullException(nameof(dto));
 
-            if (prestatario.Dni <= 0)
+            if (dni <= 0)
                 throw new ArgumentException("DNI inválido.");
 
-            if (IsDemoUser() && IsSeedData(prestatario.Dni))
+            if (IsDemoUser() && IsSeedData(dni))
                 throw new InvalidOperationException("No se pueden modificar los prestatarios de prueba protegidos.");
 
-            var existente = await _context.Prestatarios.FirstOrDefaultAsync(p => p.Dni == prestatario.Dni, cancellationToken);
+            var existente = await _context.Prestatarios.FirstOrDefaultAsync(p => p.Dni == dni && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
             if (existente == null)
                 throw new ArgumentException("Prestatario no encontrado.");
 
-            if (!string.IsNullOrWhiteSpace(prestatario.Nombre))
-            {
-                if (prestatario.Nombre.Any(char.IsDigit))
-                    throw new ArgumentException("El nombre solo puede contener letras.");
+            if (dto.Nombre.Any(char.IsDigit))
+                throw new ArgumentException("El nombre solo puede contener letras.");
 
-                existente.Nombre = prestatario.Nombre;
-                existente.Apellido = prestatario.Apellido;
-                existente.Correo = prestatario.Correo;
-                existente.Telefono = prestatario.Telefono;
-                existente.Domicilio = prestatario.Domicilio;
-            
-            }
-
-            
+            existente.Nombre = dto.Nombre;
+            existente.Apellido = dto.Apellido;
+            existente.Correo = dto.Correo;
+            existente.Telefono = dto.Telefono;
+            existente.Domicilio = dto.Domicilio;
 
             await _context.SaveChangesAsync(cancellationToken);
             return true;
@@ -123,7 +123,7 @@ namespace TuCredito.Services.Implementations
             if (IsDemoUser() && IsSeedData(dni))
                 throw new InvalidOperationException("No se puede cambiar el estado de los prestatarios de prueba protegidos.");
 
-            var existente = await _context.Prestatarios.FirstOrDefaultAsync(p => p.Dni == dni, cancellationToken);
+            var existente = await _context.Prestatarios.FirstOrDefaultAsync(p => p.Dni == dni && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
             if (existente == null)
                 throw new ArgumentException("Prestatario no encontrado.");
 
@@ -139,7 +139,7 @@ namespace TuCredito.Services.Implementations
             if (dni <= 0)
                 throw new ArgumentException("DNI inválido.");
 
-            return await _context.Prestatarios.FirstOrDefaultAsync(p => p.Dni == dni, cancellationToken);
+            return await _context.Prestatarios.FirstOrDefaultAsync(p => p.Dni == dni && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
         }
 
         public async Task<List<Prestatario>> ObtenerConFiltrosAsync(PrestatarioDTO filtro, CancellationToken cancellationToken = default)
@@ -147,7 +147,9 @@ namespace TuCredito.Services.Implementations
             
             filtro ??= new PrestatarioDTO();
 
-            var query = _context.Prestatarios.AsQueryable();
+            var query = _context.Prestatarios
+                .Where(p => p.IdPrestamista == _currentUser.PrestamistaId)
+                .AsQueryable();
 
             
             // Si viene DNI exacto, filtramos por él (prioridad alta)

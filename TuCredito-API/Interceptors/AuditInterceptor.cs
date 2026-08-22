@@ -62,7 +62,7 @@ namespace TuCredito.Interceptors;
                     EntityId = GetPrimaryKey(entry)
                 };
 
-                var changes = new Dictionary<string, object>();
+                var changes = new Dictionary<string, object?>();
 
                 if (entry.State == EntityState.Modified)
                 {
@@ -105,7 +105,7 @@ namespace TuCredito.Interceptors;
         private bool IsSensitiveEntity(Type type)
         {
             var name = type.Name;
-            return name == "Prestamo" || name == "Pago" || name == "Prestatario" || name == "Garante";
+            return name == "Prestamo" || name == "Pago" || name == "Prestatario" || name == "Garante" || name == "Documento";
         }
 
         private string GetPrimaryKey(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry)

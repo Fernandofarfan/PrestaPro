@@ -5,6 +5,7 @@ import { Cuota, PagoInputDTO } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { X, DollarSign, Calendar, CreditCard, Percent, Save, Zap } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
+import { getErrorMessage } from '../../utils/apiError';
 
 import { PaymentMethod, getPaymentMethodLabel } from '../../types/enums';
 
@@ -46,7 +47,7 @@ export function PaymentModal({ isOpen, onClose, installment, isAdvance = false, 
         setExchangeRate(1);
         setFormData(prev => ({ ...prev, cotizacion: 1 }));
     }
-  }, [currency]);
+  }, [currency, addToast]);
 
   useEffect(() => {
     if (installment) {
@@ -82,10 +83,14 @@ export function PaymentModal({ isOpen, onClose, installment, isAdvance = false, 
       queryClient.invalidateQueries({ queryKey: ['installments'] });
       queryClient.invalidateQueries({ queryKey: ['loanSummary'] });
       queryClient.invalidateQueries({ queryKey: ['payments'] });
+      queryClient.invalidateQueries({ queryKey: ['resumenCaja'] });
+      queryClient.invalidateQueries({ queryKey: ['movimientosCaja'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboardKpis'] });
+      queryClient.invalidateQueries({ queryKey: ['agingMora'] });
       onClose();
     },
-    onError: (error: any) => {
-      addToast(error.response?.data?.message || 'Error al registrar el pago', 'error');
+    onError: (error: Error) => {
+      addToast(getErrorMessage(error, 'Error al registrar el pago'), 'error');
     }
   });
 

@@ -10,4 +10,6 @@ namespace TuCredito.Services.Interfaces;
         Task<int> RegistrarPrestamistaAsync(PrestamistaRegisterDto dto, CancellationToken cancellationToken = default);
         Task<int> ObtenerIdUsuarioLogueado(CancellationToken cancellationToken = default);
         Task<bool> UpdatePerfilAsync(int id, PrestamistaUpdateDTO dto, CancellationToken cancellationToken = default);
+        Task<string> GenerarTokenRecuperacionAsync(string correoOUsuario, CancellationToken cancellationToken = default);
+        Task<bool> ResetearPasswordAsync(string token, string nuevaContrasenia, CancellationToken cancellationToken = default);
     }

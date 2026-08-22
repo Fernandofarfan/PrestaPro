@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using TuCredito.DTOs.Documentos;
@@ -5,6 +6,7 @@ using TuCredito.MinIO;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Controllers;
+    [Authorize]
     [Route("api/documents")]
     [ApiController]
     public class DocumentosController : ControllerBase
@@ -24,9 +26,9 @@ namespace TuCredito.Controllers;
                 await _service.SubirAsync(request, cancellationToken);
                 return Ok(new { message = "Documento subido correctamente." });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al subir el documento.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al subir el documento." });
             }
         }
 
@@ -41,9 +43,9 @@ namespace TuCredito.Controllers;
                 var docs = await _service.ListarAsync(entidadTipo, entidadId, cancellationToken);
                 return Ok(docs);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al listar documentos.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al listar documentos." });
             }
         }
 
@@ -58,9 +60,9 @@ namespace TuCredito.Controllers;
                     archivo.ContentType,
                     archivo.NombreOriginal);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al descargar el documento.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al descargar el documento." });
             }
         }
 
@@ -72,9 +74,9 @@ namespace TuCredito.Controllers;
                 await _service.EliminarAsync(idDocumento, cancellationToken);
                 return NoContent();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al eliminar el documento.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al eliminar el documento." });
             }
         }
     }

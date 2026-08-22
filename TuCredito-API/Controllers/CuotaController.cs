@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TuCredito.Models;
 using TuCredito.DTOs;
@@ -5,6 +6,7 @@ using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Controllers;
 
+[Authorize]
 [Route("api/installments")]
 [ApiController]
 public class CuotaController : ControllerBase

@@ -8,6 +8,8 @@ namespace TuCredito.Controllers;
 
         public List<CuotaSimuladaDTO> DetalleCuotas { get; set; } = new();
 
+        public decimal TasaEfectivaAnual { get; set; }
+
         public decimal? NuevoTotalAPagar { get; set; }
         public decimal? AhorroPorPagoAnticipado { get; set; }
     }

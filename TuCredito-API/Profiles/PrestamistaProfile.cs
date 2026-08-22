@@ -11,6 +11,10 @@ namespace TuCredito.Profiles;
                 .ForMember(dest => dest.EsActivo, opt => opt.MapFrom(src => true))
                 .ForMember(dest => dest.ContraseniaHash, opt => opt.Ignore()) 
                 .ForMember(dest => dest.Id, opt => opt.Ignore())
-                .ForMember(dest => dest.Prestamos, opt => opt.Ignore());
+                .ForMember(dest => dest.Prestamos, opt => opt.Ignore())
+                .ForMember(dest => dest.MovimientosCaja, opt => opt.Ignore());
+
+            CreateMap<Prestamista, PrestamistaResponseDTO>();
+            CreateMap<CajaMovimiento, CajaMovimientoDTO>();
         }
     }

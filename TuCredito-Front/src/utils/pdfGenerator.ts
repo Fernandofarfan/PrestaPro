@@ -1,26 +1,27 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { PrestamoDTO, ResumenPrestamoDTO, Cuota, PagoOutputDTO } from '../types';
+import { PrestamoDTO, ResumenPrestamoDTO, Cuota, PagoOutputDTO, PrestatarioDTO, Prestamista } from '../types';
 import { formatCurrency, formatDate } from './formatters';
-import { getPaymentMethodLabel } from '../types/enums';
+import { getPaymentMethodLabel, getPaymentFrequencyLabel, getLoanStatusLabel } from '../types/enums';
 
 export const exportToPDF = (title: string, headers: string[], data: string[][], filename: string) => {
   const doc = new jsPDF();
 
   doc.setFontSize(18);
+  doc.setTextColor(30, 41, 59);
   doc.text(title, 14, 22);
-  doc.setFontSize(11);
+  doc.setFontSize(10);
   doc.setTextColor(100);
-  doc.text(`Fecha de reporte: ${new Date().toLocaleDateString()}`, 14, 30);
+  doc.text(`Fecha de emisión: ${new Date().toLocaleDateString('es-AR')} ${new Date().toLocaleTimeString('es-AR')}`, 14, 29);
 
   autoTable(doc, {
     head: [headers],
     body: data,
     startY: 35,
     theme: 'grid',
-    headStyles: { fillColor: [124, 58, 237], textColor: 255 },
-    styles: { fontSize: 8, cellPadding: 2 },
-    alternateRowStyles: { fillColor: [245, 247, 250] }
+    headStyles: { fillColor: [124, 58, 237], textColor: 255, fontStyle: 'bold' },
+    styles: { fontSize: 8, cellPadding: 2.5 },
+    alternateRowStyles: { fillColor: [248, 250, 252] }
   });
 
   doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
@@ -31,172 +32,447 @@ export const exportLoanDetailPDF = (loan: PrestamoDTO, summary: ResumenPrestamoD
   const pageWidth = doc.internal.pageSize.width;
 
   // Header
-  doc.setFillColor(124, 58, 237); // Primary color
-  doc.rect(0, 0, pageWidth, 40, 'F');
+  doc.setFillColor(124, 58, 237);
+  doc.rect(0, 0, pageWidth, 35, 'F');
   
   doc.setTextColor(255, 255, 255);
-  doc.setFontSize(22);
-  doc.text(`Préstamo #${loan.idPrestamo}`, 14, 25);
-  
-  
-  doc.text(`Nro. Comprobante:`, 15, 45);
-  doc.text(`Fecha de emisión: ${new Date().toLocaleDateString()}`, pageWidth - 14, 25, { align: 'right' });
-
-  // Client Info Section
-  doc.setTextColor(0, 0, 0);
-  doc.setFontSize(14);
-  doc.text('Información del Cliente', 14, 55);
+  doc.setFontSize(20);
+  doc.setFont("helvetica", "bold");
+  doc.text(`Detalle de Préstamo #${loan.idPrestamo}`, 14, 22);
   
   doc.setFontSize(10);
+  doc.setFont("helvetica", "normal");
+  doc.text(`Fecha: ${new Date().toLocaleDateString('es-AR')}`, pageWidth - 14, 22, { align: 'right' });
+
+  // Client Info Section
+  doc.setTextColor(30, 41, 59);
+  doc.setFontSize(12);
+  doc.setFont("helvetica", "bold");
+  doc.text('Información del Préstamo', 14, 45);
+  
+  doc.setFontSize(9);
+  doc.setFont("helvetica", "normal");
   doc.setTextColor(100);
   
-  // Left Column
-  doc.text('Cliente:', 14, 65);
+  doc.text('Cliente:', 14, 53);
   doc.setTextColor(0);
-  doc.text(loan.nombrePrestatario, 40, 65);
+  doc.text(loan.nombrePrestatario || '-', 45, 53);
   
   doc.setTextColor(100);
-  doc.text('DNI:', 14, 72);
+  doc.text('DNI:', 14, 60);
   doc.setTextColor(0);
-  doc.text(loan.dniPrestatario.toString(), 40, 72);
-
-  // Right Column (Loan Details)
-  doc.setTextColor(100);
-  doc.text('Monto Otorgado:', pageWidth / 2, 65);
-  doc.setTextColor(0);
-  doc.text(formatCurrency(loan.montoOtorgado, loan.moneda), (pageWidth / 2) + 35, 65);
+  doc.text(loan.dniPrestatario.toString(), 45, 60);
 
   doc.setTextColor(100);
-  doc.text('Tasa Interés:', pageWidth / 2, 72);
+  doc.text('Frecuencia:', 14, 67);
   doc.setTextColor(0);
-  doc.text(`${loan.tasaInteres}% Mensual`, (pageWidth / 2) + 35, 72);
+  doc.text(getPaymentFrequencyLabel(loan.frecuenciaPago || 1), 45, 67);
+
+  // Right Column
+  doc.setTextColor(100);
+  doc.text('Monto Otorgado:', pageWidth / 2, 53);
+  doc.setTextColor(0);
+  doc.text(formatCurrency(loan.montoOtorgado, loan.moneda), (pageWidth / 2) + 38, 53);
 
   doc.setTextColor(100);
-  doc.text('Fecha Otorgamiento:', pageWidth / 2, 79);
+  doc.text('Tasa Interés:', pageWidth / 2, 60);
   doc.setTextColor(0);
-  doc.text(formatDate(loan.fechaOtorgamiento), (pageWidth / 2) + 35, 79);
+  doc.text(`${loan.tasaInteres}%`, (pageWidth / 2) + 38, 60);
 
-  // Summary Section (if available)
-  let startY = 95;
+  doc.setTextColor(100);
+  doc.text('Fecha Otorgamiento:', pageWidth / 2, 67);
+  doc.setTextColor(0);
+  doc.text(formatDate(loan.fechaOtorgamiento), (pageWidth / 2) + 38, 67);
+
+  let startY = 80;
   if (summary) {
-    doc.setDrawColor(200);
-    doc.line(14, 85, pageWidth - 14, 85);
+    doc.setDrawColor(226, 232, 240);
+    doc.line(14, 73, pageWidth - 14, 73);
     
-    doc.setFontSize(12);
-    doc.text('Resumen', 14, 95);
+    doc.setFontSize(11);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(30, 41, 59);
+    doc.text('Resumen de Pagos', 14, 82);
     
-    doc.setFontSize(10);
-    doc.text(`Cuotas Totales: ${summary.cantidadCuotasOriginales}`, 14, 105);
-    doc.text(`Cuotas Pagadas: ${summary.cantidadCuotasEfectivas}`, 60, 105);
-    doc.text(`Meses Activo: ${summary.mesesActivo}`, 110, 105);
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(71, 85, 105);
+    doc.text(`Cuotas Totales: ${summary.cantidadCuotasOriginales}`, 14, 90);
+    doc.text(`Cuotas Pagadas: ${summary.cantidadCuotasEfectivas}`, 70, 90);
+    doc.text(`Meses Activo: ${summary.mesesActivo}`, 130, 90);
     
-    startY = 115;
+    startY = 100;
   }
 
   // Installments Table
-  doc.setFontSize(14);
-  doc.text('Plan de Cuotas', 14, startY);
+  doc.setFontSize(12);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(30, 41, 59);
+  doc.text('Cronograma de Pagos', 14, startY);
 
   const tableData = installments.map(cuota => [
-    `${cuota.nroCuota}/${loan.cantidadCtas}`,
+    `#${cuota.nroCuota}`,
     formatDate(cuota.fecVto),
     formatCurrency(cuota.monto, loan.moneda),
-    cuota.saldoPendiente ? formatCurrency(cuota.saldoPendiente, loan.moneda) : '-',
-    cuota.idEstado === 2 ? 'Pagada' : cuota.idEstado === 1 ? 'Pendiente' : 'Vencida'
+    cuota.saldoPendiente ? formatCurrency(cuota.saldoPendiente, loan.moneda) : '$0',
+    cuota.idEstado === 2 ? 'Saldada' : cuota.idEstado === 1 ? 'Pendiente' : cuota.idEstado === 3 ? 'Vencida' : 'Reprogramada'
   ]);
 
   autoTable(doc, {
-    head: [['Cuota', 'Vencimiento', 'Monto', 'Saldo', 'Estado']],
+    head: [['N° Cuota', 'Vencimiento', 'Monto Cuota', 'Saldo Pendiente', 'Estado']],
     body: tableData,
     startY: startY + 5,
     theme: 'grid',
-    headStyles: { fillColor: [124, 58, 237], textColor: 255 },
-    styles: { fontSize: 9, cellPadding: 3 },
-    alternateRowStyles: { fillColor: [245, 247, 250] }
+    headStyles: { fillColor: [124, 58, 237], textColor: 255, fontStyle: 'bold' },
+    styles: { fontSize: 8.5, cellPadding: 2.5 },
+    alternateRowStyles: { fillColor: [248, 250, 252] }
   });
 
   doc.save(`Prestamo_${loan.idPrestamo}_${loan.dniPrestatario}.pdf`);
 };
 
-export const exportPaymentVoucherPDF = (payment: PagoOutputDTO) => {
-  const doc = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a5' // Voucher size usually smaller, A5 is good
+// ==========================================
+// 1. CONTRATO DE MUTUO DINERARIO (PDF LEGAL)
+// ==========================================
+export const exportLoanContractPDF = (
+  loan: PrestamoDTO,
+  borrower?: PrestatarioDTO,
+  lenderInfo?: Prestamista,
+  installments: Cuota[] = []
+) => {
+  const doc = new jsPDF();
+  const pageWidth = doc.internal.pageSize.width;
+  const margin = 18;
+  const contentWidth = pageWidth - (margin * 2);
+
+  const lenderName = lenderInfo?.nombreFantasia || `${lenderInfo?.nombre || ''} ${lenderInfo?.apellido || ''}`.trim() || 'EL PRESTAMISTA';
+  const lenderCuit = lenderInfo?.cuit || '30-XXXXXXXX-X';
+  const lenderAddress = lenderInfo?.direccion || 'Domicilio legal declarado';
+  const borrowerName = borrower ? `${borrower.nombre} ${borrower.apellido}` : loan.nombrePrestatario;
+  const borrowerDni = borrower?.dni || loan.dniPrestatario;
+  const borrowerAddress = borrower?.domicilio || 'Domicilio constituido';
+  const frequencyText = getPaymentFrequencyLabel(loan.frecuenciaPago || 1).toUpperCase();
+
+  // Header Title
+  doc.setFontSize(16);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(30, 41, 59);
+  doc.text('CONTRATO DE MUTUO DINERARIO', pageWidth / 2, 22, { align: 'center' });
+  doc.setFontSize(9);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(100);
+  doc.text(`OPERACIÓN N° ${loan.idPrestamo || '---'} | FECHA: ${formatDate(loan.fechaOtorgamiento)}`, pageWidth / 2, 28, { align: 'center' });
+
+  doc.setDrawColor(200);
+  doc.line(margin, 32, pageWidth - margin, 32);
+
+  // Body Text
+  doc.setFontSize(9.5);
+  doc.setTextColor(30, 41, 59);
+  let y = 40;
+
+  const p1 = `Entre ${lenderName}, con CUIT N° ${lenderCuit}, con domicilio en ${lenderAddress}, en adelante "EL MUTUANTE", por una parte; y por la otra ${borrowerName}, DNI N° ${borrowerDni}, domiciliado en ${borrowerAddress}, en adelante "EL MUTUARIO"${borrower?.garanteNombre ? ` y conjuntamente con ${borrower.garanteNombre} ${borrower.garanteApellido || ''}, DNI N° ${borrower.garanteDni || '---'}, en carácter de "GARANTE SOLIDARIO Y PRINCIPAL PAGADOR"` : ''}, se conviene celebrar el presente Contrato de Mutuo sujeto a las siguientes cláusulas:`;
+
+  const splitP1 = doc.splitTextToSize(p1, contentWidth);
+  doc.text(splitP1, margin, y);
+  y += splitP1.length * 4.5 + 4;
+
+  const clausulas = [
+    `PRIMERA (OBJETO): EL MUTUANTE entrega en este acto a EL MUTUARIO la suma de ${formatCurrency(loan.montoOtorgado, loan.moneda)}, quien declara recibirla a su entera conformidad en dinero en efectivo o transferencia bancaria.`,
+    `SEGUNDA (DEVOLUCIÓN Y CUOTAS): EL MUTUARIO se obliga a reintegrar la suma mutuada más sus intereses compensatorios convenidos a una tasa periódica del ${loan.tasaInteres}%, en un total de ${loan.cantidadCtas} cuotas con frecuencia ${frequencyText}, venciendo la primera de ellas el día ${formatDate(loan.fec1erVto)}.`,
+    `TERCERA (MORA Y PUNITORIOS): La mora en el pago de las cuotas operará de pleno derecho por el solo vencimiento de los plazos sin necesidad de interpelación judicial o extrajudicial alguna. La falta de pago devengará un interés punitorio compensatorio diario fijado por EL MUTUANTE hasta la total cancelación.`,
+    `CUARTA (CADUCIDAD DE PLAZOS): La falta de pago de dos (2) o más cuotas consecutivas o alternadas facultará a EL MUTUANTE a declarar la caducidad de todos los plazos otorgados y exigir el cobro judicial íntegro del saldo adeudado con más sus intereses y costas.`,
+    `QUINTA (FIANZA Y GARANTÍA): ${borrower?.garanteNombre ? `El GARANTE asume en forma solidaria, lisa, llana y como principal pagador todas y cada una de las obligaciones emergentes del presente mutuo hasta su total e íntegra cancelación.` : `EL MUTUARIO responde con la totalidad de su patrimonio presente y futuro por el cumplimiento de las obligaciones pactadas.`}`,
+    `SEXTA (JURISDICCIÓN): Para todos los efectos legales emergentes del presente contrato, las partes se someten a la jurisdicción de los Tribunales Ordinarios competentes, renunciando a cualquier otro fuero o jurisdicción.`
+  ];
+
+  clausulas.forEach(c => {
+    const lines = doc.splitTextToSize(c, contentWidth);
+    if (y + (lines.length * 4.5) > 230) {
+      doc.addPage();
+      y = 20;
+    }
+    doc.text(lines, margin, y);
+    y += lines.length * 4.5 + 3;
   });
+
+  // Cronograma resumido si entra
+  if (installments.length > 0 && y < 190) {
+    y += 2;
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "bold");
+    doc.text('Detalle Inicial de Vencimientos:', margin, y);
+    y += 4;
+
+    const sampleTable = installments.slice(0, 8).map(i => [
+      `Cuota #${i.nroCuota}`,
+      formatDate(i.fecVto),
+      formatCurrency(i.monto, loan.moneda)
+    ]);
+
+    autoTable(doc, {
+      head: [['Cuota', 'Fecha Vencimiento', 'Importe']],
+      body: sampleTable,
+      startY: y,
+      theme: 'plain',
+      styles: { fontSize: 8, cellPadding: 1.5 },
+      headStyles: { fillColor: [240, 240, 240], textColor: 0, fontStyle: 'bold' }
+    });
+
+    y = (doc as any).lastAutoTable.finalY + 8;
+  }
+
+  // Firmas
+  if (y > 230) {
+    doc.addPage();
+    y = 30;
+  } else {
+    y = Math.max(y + 15, 235);
+  }
+
+  const sigWidth = 50;
+  doc.setDrawColor(80);
+  
+  // Firma Mutuario
+  doc.line(margin + 5, y, margin + 5 + sigWidth, y);
+  doc.setFontSize(8.5);
+  doc.setFont("helvetica", "bold");
+  doc.text('FIRMA MUTUARIO', margin + 5 + (sigWidth / 2), y + 5, { align: 'center' });
+  doc.setFont("helvetica", "normal");
+  doc.text(`Aclaración: ${borrowerName}`, margin + 5 + (sigWidth / 2), y + 9, { align: 'center' });
+  doc.text(`DNI: ${borrowerDni}`, margin + 5 + (sigWidth / 2), y + 13, { align: 'center' });
+
+  // Firma Garante
+  if (borrower?.garanteNombre) {
+    const gX = (pageWidth / 2) - (sigWidth / 2);
+    doc.line(gX, y, gX + sigWidth, y);
+    doc.setFont("helvetica", "bold");
+    doc.text('FIRMA GARANTE', gX + (sigWidth / 2), y + 5, { align: 'center' });
+    doc.setFont("helvetica", "normal");
+    doc.text(`Aclaración: ${borrower.garanteNombre} ${borrower.garanteApellido || ''}`, gX + (sigWidth / 2), y + 9, { align: 'center' });
+    doc.text(`DNI: ${borrower.garanteDni || '---'}`, gX + (sigWidth / 2), y + 13, { align: 'center' });
+  }
+
+  // Firma Prestamista
+  const pX = pageWidth - margin - sigWidth - 5;
+  doc.line(pX, y, pX + sigWidth, y);
+  doc.setFont("helvetica", "bold");
+  doc.text('POR EL MUTUANTE', pX + (sigWidth / 2), y + 5, { align: 'center' });
+  doc.setFont("helvetica", "normal");
+  doc.text(lenderName, pX + (sigWidth / 2), y + 9, { align: 'center' });
+
+  doc.save(`Contrato_Mutuo_${loan.idPrestamo}_${borrowerDni}.pdf`);
+};
+
+// ==========================================
+// 2. PAGARÉ LEGAL FORMAL (PDF)
+// ==========================================
+export const exportPromissoryNotePDF = (
+  loan: PrestamoDTO,
+  borrower?: PrestatarioDTO,
+  lenderInfo?: Prestamista
+) => {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a5' });
   const pageWidth = doc.internal.pageSize.width;
   const pageHeight = doc.internal.pageSize.height;
 
-  // Border
+  const lenderName = lenderInfo?.nombreFantasia || `${lenderInfo?.nombre || ''} ${lenderInfo?.apellido || ''}`.trim() || 'EL ACREEDOR';
+  const borrowerName = borrower ? `${borrower.nombre} ${borrower.apellido}` : loan.nombrePrestatario;
+  const borrowerDni = borrower?.dni || loan.dniPrestatario;
+  const borrowerAddress = borrower?.domicilio || 'Domicilio legal declarado';
+
+  // Frame
   doc.setDrawColor(124, 58, 237);
   doc.setLineWidth(1);
-  doc.rect(5, 5, pageWidth - 10, pageHeight - 10);
+  doc.rect(6, 6, pageWidth - 12, pageHeight - 12);
+  doc.setLineWidth(0.3);
+  doc.rect(8, 8, pageWidth - 16, pageHeight - 16);
 
-  // Header
+  // Title & Amount Header
   doc.setFillColor(124, 58, 237);
-  doc.rect(6, 6, pageWidth - 12, 25, 'F');
+  doc.rect(10, 10, pageWidth - 20, 16, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(16);
+  doc.setFont("helvetica", "bold");
+  doc.text('P A G A R É', 16, 21);
+
+  doc.setFontSize(13);
+  doc.text(`POR: ${formatCurrency(loan.montoOtorgado, loan.moneda)}`, pageWidth - 16, 21, { align: 'right' });
+
+  // Body
+  doc.setTextColor(30, 41, 59);
+  doc.setFontSize(9.5);
+  doc.setFont("helvetica", "normal");
+
+  const textoPagare = `El día ${formatDate(loan.fec1erVto)} o a su presentación, PAGARÉ(MOS) solidariamente e incondicionalmente a la orden de ${lenderName}, en su domicilio de pago o donde se le requiera, la cantidad de ${formatCurrency(loan.montoOtorgado, loan.moneda)}, valor recibido en dinero a mi (nuestra) entera satisfacción.\n\nLa falta de pago a su debido vencimiento devengará los intereses compensatorios y punitorios pactados hasta el efectivo e íntegro pago, sin necesidad de protesto ni requerimiento judicial o extrajudicial previo (art. 50 D.L. 5965/63).`;
+
+  const splitText = doc.splitTextToSize(textoPagare, pageWidth - 28);
+  doc.text(splitText, 14, 34);
+
+  // Debtor Box
+  doc.setFillColor(248, 250, 252);
+  doc.rect(14, 68, (pageWidth / 2) - 18, 48, 'F');
+  doc.setDrawColor(226, 232, 240);
+  doc.rect(14, 68, (pageWidth / 2) - 18, 48);
+
+  doc.setFontSize(8.5);
+  doc.setFont("helvetica", "bold");
+  doc.text('DATOS DEL LIBRADOR (DEUDOR):', 17, 75);
+  doc.setFont("helvetica", "normal");
+  doc.text(`Nombre: ${borrowerName}`, 17, 82);
+  doc.text(`DNI: ${borrowerDni}`, 17, 88);
+  doc.text(`Domicilio: ${borrowerAddress}`, 17, 94);
+  doc.text(`Tel: ${borrower?.telefono || '---'}`, 17, 100);
+  doc.text(`Operación Ref: #${loan.idPrestamo || '---'}`, 17, 106);
+
+  // Signature lines
+  const sigX = (pageWidth / 2) + 10;
+  const sigWidth = (pageWidth / 2) - 24;
+
+  doc.line(sigX, 95, sigX + sigWidth, 95);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.text('FIRMA DEL DEUDOR', sigX + (sigWidth / 2), 100, { align: 'center' });
+  doc.setFont("helvetica", "normal");
+  doc.text(`Aclaración: ${borrowerName}`, sigX + (sigWidth / 2), 105, { align: 'center' });
+
+  if (borrower?.garanteNombre) {
+    doc.line(sigX, 120, sigX + sigWidth, 120);
+    doc.setFont("helvetica", "bold");
+    doc.text('FIRMA DEL AVAL / GARANTE SOLIDARIO', sigX + (sigWidth / 2), 125, { align: 'center' });
+  }
+
+  doc.save(`Pagare_Legal_${loan.idPrestamo}_${borrowerDni}.pdf`);
+};
+
+// ==========================================
+// 3. RECIBO OFICIAL DE PAGO (PDF NUMERADO)
+// ==========================================
+export const exportOfficialPaymentReceiptPDF = (
+  payment: PagoOutputDTO,
+  loan?: PrestamoDTO,
+  borrower?: PrestatarioDTO,
+  lenderInfo?: Prestamista
+) => {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
+  const pageWidth = doc.internal.pageSize.width;
+  const pageHeight = doc.internal.pageSize.height;
+
+  const lenderName = lenderInfo?.nombreFantasia || `${lenderInfo?.nombre || ''} ${lenderInfo?.apellido || ''}`.trim() || 'PrestaPro';
+  const lenderCuit = lenderInfo?.cuit ? `CUIT: ${lenderInfo.cuit}` : '';
+  const receiptNumber = `REC-${payment.idPago.toString().padStart(6, '0')}`;
+  const clientName = payment.nombreCliente && payment.apellidoCliente 
+    ? `${payment.nombreCliente} ${payment.apellidoCliente}` 
+    : borrower ? `${borrower.nombre} ${borrower.apellido}` : 'Cliente';
+  const clientDni = payment.dniCliente || borrower?.dni || loan?.dniPrestatario;
+
+  // Header Box
+  doc.setFillColor(124, 58, 237);
+  doc.rect(0, 0, pageWidth, 28, 'F');
   
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(16);
-  doc.text('COMPROBANTE DE PAGO', pageWidth / 2, 18, { align: 'center' });
-  doc.setFontSize(10);
-  doc.text('Tu Credito', pageWidth / 2, 25, { align: 'center' });
-
-  // Voucher Info
-  doc.setTextColor(0, 0, 0);
-  doc.setFontSize(10);
-  
-  doc.text(`Nro. Comprobante:`, 15, 45);
   doc.setFont("helvetica", "bold");
-  doc.text(`#${payment.idPago.toString().padStart(8, '0')}`, 50, 45);
+  doc.text(lenderName.toUpperCase(), 12, 14);
+
+  doc.setFontSize(8.5);
   doc.setFont("helvetica", "normal");
+  doc.text(`${lenderCuit} ${lenderInfo?.direccion ? '| ' + lenderInfo.direccion : ''}`, 12, 20);
 
-  doc.text(`Fecha:`, 15, 52);
-  doc.text(payment.fecPago ? new Date(payment.fecPago).toLocaleDateString() + ' ' + new Date(payment.fecPago).toLocaleTimeString() : '-', 50, 52);
-
-  // Client Info
-  doc.setDrawColor(200);
-  doc.line(15, 60, pageWidth - 15, 60);
-  
-  doc.text(`Cliente:`, 15, 70);
+  doc.setFontSize(14);
   doc.setFont("helvetica", "bold");
-  const clienteNombre = payment.nombreCliente && payment.apellidoCliente 
-    ? `${payment.nombreCliente} ${payment.apellidoCliente}`
-    : 'Consumidor Final';
-  doc.text(clienteNombre, 50, 70);
+  doc.text(receiptNumber, pageWidth - 12, 17, { align: 'right' });
+
+  // Receipt Meta
+  doc.setTextColor(30, 41, 59);
+  doc.setFontSize(9);
   doc.setFont("helvetica", "normal");
+  doc.text(`Fecha y hora de emisión: ${formatDate(payment.fecPago)} ${new Date().toLocaleTimeString('es-AR')}`, 12, 36);
 
-  if (payment.dniCliente) {
-    doc.text(`DNI:`, 15, 77);
-    doc.text(payment.dniCliente.toString(), 50, 77);
-  }
+  // Client Details Table
+  autoTable(doc, {
+    startY: 40,
+    head: [['DATOS DEL CLIENTE', 'DETALLE DE LA OPERACIÓN']],
+    body: [
+      [`Nombre: ${clientName}\nDNI: ${clientDni || '---'}\nTeléfono: ${borrower?.telefono || '---'}`,
+       `Préstamo N°: #${loan?.idPrestamo || '---'}\nCuota Cobrada: Cuota #${payment.nroCuota}${payment.cantidadTotalCuotas ? ` de ${payment.cantidadTotalCuotas}` : ''}\nMedio de Pago: ${getPaymentMethodLabel(Number(payment.medioPago))}`]
+    ],
+    theme: 'grid',
+    headStyles: { fillColor: [241, 245, 249], textColor: 0, fontStyle: 'bold', fontSize: 8 },
+    styles: { fontSize: 8.5, cellPadding: 3, textColor: [30, 41, 59] }
+  });
 
-  // Payment Details
-  doc.line(15, 85, pageWidth - 15, 85);
-  
-  doc.text(`Concepto:`, 15, 95);
-  doc.text(`Pago de Cuota #${payment.nroCuota}`, 50, 95);
-  
-  doc.text(`Medio de Pago:`, 15, 102);
-  doc.text(getPaymentMethodLabel(Number(payment.medioPago)), 50, 102);
+  // Amount Box
+  const amountY = (doc as any).lastAutoTable.finalY + 6;
 
-  // Amount
-  doc.setFillColor(245, 247, 250);
-  doc.rect(15, 115, pageWidth - 30, 25, 'F');
-  
-  doc.setFontSize(12);
-  doc.text('Total Pagado', pageWidth / 2, 122, { align: 'center' });
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.rect(12, amountY, pageWidth - 24, 30, 'FD');
+
+  doc.setFontSize(9);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(71, 85, 105);
+  doc.text('TOTAL COBRADO Y ACREDITADO', pageWidth / 2, amountY + 8, { align: 'center' });
+
   doc.setFontSize(18);
-  doc.setFont("helvetica", "bold");
   doc.setTextColor(124, 58, 237);
-  doc.text(formatCurrency(payment.monto), pageWidth / 2, 133, { align: 'center' });
+  doc.text(formatCurrency(payment.monto, loan?.moneda || 'ARS'), pageWidth / 2, amountY + 20, { align: 'center' });
 
-  // Footer
+  doc.setFontSize(8.5);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(100);
-  doc.setFontSize(8);
-  doc.text('Este documento sirve como constancia de pago válida.', pageWidth / 2, pageHeight - 15, { align: 'center' });
-  doc.text('Gracias por confiar en nosotros.', pageWidth / 2, pageHeight - 10, { align: 'center' });
+  doc.text(`Estado de la transacción: ${payment.estado.toUpperCase()}`, pageWidth / 2, amountY + 26, { align: 'center' });
 
-  doc.save(`Comprobante_Pago_${payment.idPago}.pdf`);
+  // Stamp & Sign
+  const stampY = amountY + 40;
+  doc.setDrawColor(124, 58, 237);
+  doc.setLineWidth(0.8);
+  doc.roundedRect(pageWidth - 55, stampY, 42, 22, 2, 2);
+  doc.setTextColor(124, 58, 237);
+  doc.setFontSize(8);
+  doc.setFont("helvetica", "bold");
+  doc.text('COBRANZA VERIFICADA', pageWidth - 34, stampY + 8, { align: 'center' });
+  doc.setFontSize(7);
+  doc.setFont("helvetica", "normal");
+  doc.text('SISTEMA PRESTAPRO', pageWidth - 34, stampY + 14, { align: 'center' });
+  doc.text(new Date().toLocaleDateString('es-AR'), pageWidth - 34, stampY + 18, { align: 'center' });
+
+  // Footer note
+  doc.setFontSize(7.5);
+  doc.setTextColor(148, 163, 184);
+  doc.text('Comprobante no válido como factura fiscal. Válido como constancia formal de pago y cancelación dineraria.', pageWidth / 2, pageHeight - 8, { align: 'center' });
+
+  doc.save(`Recibo_Pago_${receiptNumber}_${clientDni || ''}.pdf`);
 };
+
+// ==========================================
+// 4. GENERADOR DE MENSAJE Y LINK DE WHATSAPP
+// ==========================================
+export const generateWhatsAppPaymentLink = (
+  phoneNumber: string,
+  clientName: string,
+  amount: number,
+  installmentNumber: number,
+  loanId?: number,
+  remainingBalance?: number,
+  lenderName: string = 'PrestaPro'
+): string => {
+  const cleanPhone = phoneNumber.replace(/[^0-9]/g, '');
+  const formattedAmount = formatCurrency(amount);
+  
+  let msg = `Hola *${clientName}*! 👋\n\n`;
+  msg += `Te confirmamos la recepción de tu pago de *${formattedAmount}* correspondiente a la *Cuota #${installmentNumber}*`;
+  if (loanId) msg += ` del Préstamo #${loanId}`;
+  msg += `.\n\n`;
+  if (remainingBalance !== undefined && remainingBalance > 0) {
+    msg += `Saldo restante de la cuota/préstamo: *${formatCurrency(remainingBalance)}*.\n\n`;
+  } else {
+    msg += `✅ ¡La cuota ha quedado saldada con éxito!\n\n`;
+  }
+  msg += `¡Muchas gracias por tu compromiso!\n_${lenderName}_`;
+
+  const encodedMsg = encodeURIComponent(msg);
+  return `https://wa.me/${cleanPhone}?text=${encodedMsg}`;
+};
+
+export const exportPaymentVoucherPDF = exportOfficialPaymentReceiptPDF;

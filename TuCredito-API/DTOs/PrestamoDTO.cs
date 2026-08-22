@@ -37,6 +37,8 @@ namespace TuCredito.DTOs;
         [Range(0, 1000, ErrorMessage = "La Tasa de Interés debe ser un valor positivo")]
         public decimal TasaInteres {  get; set; }
 
-    public string Moneda { get; set; } = "ARS";
+        public int FrecuenciaPago { get; set; } = 1; // 1 = Mensual, 2 = Quincenal, 3 = Semanal, 4 = Diario
+
+        public string Moneda { get; set; } = "ARS";
 
     }

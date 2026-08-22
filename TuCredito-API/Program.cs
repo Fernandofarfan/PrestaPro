@@ -1,8 +1,12 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
+using TuCredito.Core;
 using TuCredito.Data;
 using TuCredito.Interceptors;
 using TuCredito.MinIO;
@@ -19,15 +23,26 @@ var jwtSection = builder.Configuration.GetSection("Jwt");
 if (!jwtSection.Exists())
     throw new InvalidOperationException("La sección Jwt no está configurada en appsettings.json");
 
-var jwtKey = jwtSection["Key"];
+var jwtKey = Environment.GetEnvironmentVariable("JWT_KEY") ?? jwtSection["Key"];
 var jwtIssuer = jwtSection["Issuer"];
 var jwtAudience = jwtSection["Audience"];
 
-if (string.IsNullOrWhiteSpace(jwtKey) ||
-    string.IsNullOrWhiteSpace(jwtIssuer) ||
+if (string.IsNullOrWhiteSpace(jwtKey))
+{
+    if (builder.Environment.IsDevelopment())
+    {
+        jwtKey = "TuCredito-Dev-Only-Key-Change-Me-In-Production-123456";
+    }
+    else
+    {
+        throw new InvalidOperationException("La clave JWT (JWT_KEY) no está configurada.");
+    }
+}
+
+if (string.IsNullOrWhiteSpace(jwtIssuer) ||
     string.IsNullOrWhiteSpace(jwtAudience))
 {
-    throw new InvalidOperationException("La configuraci�n JWT es inv�lida o incompleta.");
+    throw new InvalidOperationException("La configuración JWT es inválida o incompleta.");
 }
 
 var keyBytes = Encoding.UTF8.GetBytes(jwtKey);
@@ -49,7 +64,37 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddFixedWindowLimiter("login", opts =>
+    {
+        opts.PermitLimit = 10;
+        opts.Window = TimeSpan.FromMinutes(1);
+        opts.QueueLimit = 0;
+    });
+
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 300,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
+
+builder.Services.AddHealthChecks();
+builder.Services.AddMemoryCache();
 
 builder.Services.AddCors(options =>
 {
@@ -78,14 +123,17 @@ builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
+        options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
     });
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddSwaggerGen(options =>
 {
 
 options.SwaggerDoc("v1", new OpenApiInfo
 {
-    Title = "TuCredito",
+    Title = "PrestaPro API",
     Version = "v1"
 });
 
@@ -151,9 +199,10 @@ builder.Services.AddScoped<ICuotaService, CuotaService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IPagoService, PagoService>();
 builder.Services.AddScoped<ICalculadoraService, CalculadoraService>();
-builder.Services.AddScoped<IDolarService, DolarService>();
 builder.Services.AddScoped<IEvaluacionCrediticiaService, EvaluacionCrediticiaService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<ICajaService, CajaService>();
+builder.Services.AddHostedService<CuotasBackgroundWorker>();
 
 builder.Services.AddHttpClient<IBcraDeudoresService, BcraDeudoresService>((sp, client) =>
 {
@@ -166,7 +215,16 @@ builder.Services.AddHttpClient<IBcraDeudoresService, BcraDeudoresService>((sp, c
     client.BaseAddress = new Uri(baseUrl);
 });
 
-builder.Services.AddHttpContextAccessor(); 
+builder.Services.AddHttpClient<IDolarService, DolarService>((sp, client) =>
+{
+    var configuration = sp.GetRequiredService<IConfiguration>();
+    var baseUrl = configuration["DolarApi:BaseUrl"];
+    client.BaseAddress = new Uri(string.IsNullOrEmpty(baseUrl) ? "https://dolarapi.com/v1/" : baseUrl);
+});
+
+builder.Services.AddHttpContextAccessor();
+
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 builder.Services.AddScoped<JwtTokenGenerator>();
 
@@ -186,9 +244,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowFrontend");
+app.UseExceptionHandler();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHealthChecks("/health");
 
 using (var scope = app.Services.CreateScope())
 {
@@ -196,7 +257,14 @@ using (var scope = app.Services.CreateScope())
     try
     {
         var context = services.GetRequiredService<TuCreditoContext>();
-        DbInitializer.Initialize(context);
+        context.Database.EnsureCreated();
+        DbInitializer.SeedLookups(context);
+
+        if (app.Environment.IsDevelopment())
+        {
+            DbInitializer.SeedDemoData(context);
+        }
+
         Console.WriteLine("✅ Database ensured created and seeded.");
     }
     catch (Exception ex)

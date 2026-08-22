@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TuCredito.Services.Interfaces;
 using TuCredito.DTOs;
 using TuCredito.DTOs.Dashboard;
 
 namespace TuCredito.Controllers;
+    [Authorize]
     [Route("api/dashboard")]
     [ApiController]
     public class DashboardController : ControllerBase
@@ -23,9 +25,9 @@ namespace TuCredito.Controllers;
                 var kpis = await _dashboardService.GetKpisAsync(from, to, cancellationToken);
                 return Ok(kpis);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener KPIs.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener KPIs." });
             }
         }
 
@@ -37,9 +39,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetProyeccionFlujoCajaAsync(cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener proyección de flujo de caja.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener proyección de flujo de caja." });
             }
         }
 
@@ -51,9 +53,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetEvolucionColocacionAsync(from, to, cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener evolución de colocación.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener evolución de colocación." });
             }
         }
 
@@ -65,9 +67,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetComposicionRiesgoAsync(cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener composición de riesgo.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener composición de riesgo." });
             }
         }
 
@@ -79,9 +81,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetPrestamosPorEstadoAsync(cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener préstamos por estado.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener préstamos por estado." });
             }
         }
 
@@ -93,9 +95,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetFlujoCobranzasAsync(from, to, cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener flujo de cobranzas.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener flujo de cobranzas." });
             }
         }
 
@@ -107,9 +109,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetMorosidadDetalladaAsync(cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener detalle de morosidad.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener detalle de morosidad." });
             }
         }
 
@@ -121,9 +123,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetCuotasAVencerAsync(cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener cuotas a vencer.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener cuotas a vencer." });
             }
         }
 
@@ -135,9 +137,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetRecentTransactionsAsync(cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener transacciones recientes.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener transacciones recientes." });
             }
         }
 
@@ -149,9 +151,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetRankingClientesDeudaAsync(cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener ranking de clientes.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener ranking de clientes." });
             }
         }
 
@@ -163,9 +165,9 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetAnalisisTasasAsync(cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener análisis de tasas.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener análisis de tasas." });
             }
         }
 
@@ -178,9 +180,23 @@ namespace TuCredito.Controllers;
                 var result = await _dashboardService.GetEvolucionSaldoAsync(cancellationToken);
                 return Ok(result);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener evolución de saldo.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener evolución de saldo." });
+            }
+        }
+
+        [HttpGet("aging-mora")]
+        public async Task<ActionResult<AgingMoraDTO>> GetAgingMora(CancellationToken cancellationToken)
+        {
+            try
+            {
+                var result = await _dashboardService.GetAgingMoraAsync(cancellationToken);
+                return Ok(result);
+            }
+            catch
+            {
+                return StatusCode(500, new { message = "Error al obtener análisis de antigüedad de deuda." });
             }
         }
     }

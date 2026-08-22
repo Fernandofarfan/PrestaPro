@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TuCredito.Data;
@@ -18,7 +17,6 @@ namespace TuCredito.Controllers
         }
 
         [HttpPost("reset")]
-        [AllowAnonymous] 
         public async Task<IActionResult> ResetDemoData(CancellationToken cancellationToken = default)
         {
             var demoUser = await _context.Prestamistas.FirstOrDefaultAsync(p => p.Usuario == "demo", cancellationToken);

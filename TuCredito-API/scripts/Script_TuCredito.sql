@@ -176,7 +176,7 @@ VALUES
 -- Garante
 INSERT INTO Garantes (nombre, apellido, telefono, domicilio, correo, esActivo)
 VALUES
-('Laura', 'Martínez', '3519988776', 'San Martín 890', 'lmartinez@mail.com', 1);
+('Laura', 'Rodriguez', '3519988776', 'Av. Colon 890', 'lrodriguez@mail.com', 1);
 
 -- Prestatario
 INSERT INTO Prestatarios (

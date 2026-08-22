@@ -68,3 +68,9 @@ export const getBalanceEvolution = async (): Promise<SerieTiempoDTO[]> => {
   const response = await api.get('/dashboard/balance-evolution');
   return response.data;
 };
+
+export const getAgingMora = async () => {
+  const response = await api.get('/dashboard/aging-mora');
+  return response.data;
+};
+

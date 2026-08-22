@@ -15,4 +15,5 @@ namespace TuCredito.Services.Interfaces;
         Task<List<GraficoDatoDTO>> GetRankingClientesDeudaAsync(CancellationToken cancellationToken = default);
         Task<AnalistaTasaDTO> GetAnalisisTasasAsync(CancellationToken cancellationToken = default);
         Task<List<SerieTiempoDTO>> GetEvolucionSaldoAsync(CancellationToken cancellationToken = default);
+        Task<AgingMoraDTO> GetAgingMoraAsync(CancellationToken cancellationToken = default);
     }

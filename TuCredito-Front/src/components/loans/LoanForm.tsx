@@ -4,17 +4,16 @@ import { useNavigate } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { simulateLoan, createLoan } from '../../services/loanService';
+import { simulateLoan, createLoan, CreateLoanResponse } from '../../services/loanService';
 import { getBorrowers } from '../../services/borrowerService';
 import { SimulacionPrestamoOutputDTO } from '../../types';
-import { Loader2, Calculator, CheckCircle, User, Search } from 'lucide-react';
+import { Loader2, Calculator, CheckCircle, User, Search, CalendarDays } from 'lucide-react';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { getErrorMessage } from '../../utils/apiError';
 import { ConfirmationModal } from '../ui/ConfirmationModal';
-
 import { useToast } from '../../context/ToastContext';
 import { useLoanAliases } from '../../hooks/useLoanAliases';
-
-import { LoanStatus } from '../../types/enums';
+import { LoanStatus, getPaymentFrequencyLabel } from '../../types/enums';
 
 const loanSchema = z.object({
   dniPrestatario: z.string().min(7, "El DNI debe tener al menos 7 números"),
@@ -23,6 +22,7 @@ const loanSchema = z.object({
   cantidadCtas: z.number().refine((val) => !Number.isNaN(val), { message: "La cantidad de cuotas es obligatoria" }).refine((val) => val >= 1, { message: "Debe haber al menos 1 cuota" }),
   tasaInteres: z.number().refine((val) => !Number.isNaN(val), { message: "La tasa de interés es obligatoria" }).refine((val) => val >= 0, { message: "La tasa no puede ser negativa" }),
   idSistAmortizacion: z.number(),
+  frecuenciaPago: z.number(),
   moneda: z.enum(["ARS", "USD"]),
   fechaOtorgamiento: z.string().refine((val) => !isNaN(Date.parse(val)), { message: "Fecha inválida" }),
   fec1erVto: z.string().refine((val) => !isNaN(Date.parse(val)), { message: "Fecha inválida" }),
@@ -45,6 +45,7 @@ export function LoanForm() {
     resolver: zodResolver(loanSchema),
     defaultValues: {
       idSistAmortizacion: 1,
+      frecuenciaPago: 1,
       tasaInteres: 5,
       cantidadCtas: 12,
       moneda: "ARS",
@@ -83,11 +84,11 @@ export function LoanForm() {
 
   const createMutation = useMutation({
     mutationFn: createLoan,
-    onSuccess: (data: any) => {
+    onSuccess: (data: CreateLoanResponse) => {
       if (data && data.idPrestamo && alias.trim()) {
         setAlias(data.idPrestamo, alias.trim());
       }
-      addToast("Préstamo creado exitosamente!", 'success');
+      addToast("¡Préstamo creado exitosamente!", 'success');
       setSimulation(null);
       reset();
       setAliasInput('');
@@ -95,10 +96,11 @@ export function LoanForm() {
       setIsConfirmationOpen(false);
       queryClient.invalidateQueries({ queryKey: ['loans'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-kpis'] });
+      queryClient.invalidateQueries({ queryKey: ['resumenCaja'] });
       navigate('/loans');
     },
-    onError: (error: any) => {
-        addToast(error.response?.data?.message || "Error al crear préstamo", 'error');
+    onError: (error: Error) => {
+        addToast(getErrorMessage(error, "Error al crear préstamo"), 'error');
         console.error(error);
         setIsConfirmationOpen(false);
     }
@@ -106,13 +108,13 @@ export function LoanForm() {
 
   const onSimulate = async () => {
     const data = getValues();
-    // Validate partial data for simulation
     if (!data.montoOtorgado || !data.cantidadCtas || !data.tasaInteres) return;
 
     simulateMutation.mutate({
       montoPrestamo: Number(data.montoOtorgado),
       cantidadCuotas: Number(data.cantidadCtas),
       interesMensual: Number(data.tasaInteres),
+      frecuenciaPago: Number(data.frecuenciaPago || 1),
       moneda: data.moneda,
       fechaInicio: new Date(data.fechaOtorgamiento).toISOString(),
       idSistAmortizacion: Number(data.idSistAmortizacion)
@@ -129,12 +131,13 @@ export function LoanForm() {
     
     createMutation.mutate({
         ...pendingData,
-        idEstado: LoanStatus.Active, // Activo default
+        idEstado: LoanStatus.Active,
         dniPrestatario: Number(pendingData.dniPrestatario),
         nombrePrestatario: pendingData.nombrePrestatario,
         montoOtorgado: Number(pendingData.montoOtorgado),
         cantidadCtas: Number(pendingData.cantidadCtas),
         tasaInteres: Number(pendingData.tasaInteres),
+        frecuenciaPago: Number(pendingData.frecuenciaPago || 1),
         moneda: pendingData.moneda,
         idSistAmortizacion: Number(pendingData.idSistAmortizacion),
         fechaOtorgamiento: new Date(pendingData.fechaOtorgamiento).toISOString(),
@@ -219,15 +222,29 @@ export function LoanForm() {
             <p className="mt-1 text-xs text-muted">Nombre corto para identificar este préstamo fácilmente (solo visible para ti).</p>
           </div>
 
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-muted">Moneda</label>
-            <select
-              {...register('moneda')}
-              className="mt-1 block w-full rounded-xl border border-border bg-surface/50 px-4 py-3 text-main focus:border-primary-500 focus:ring-1 focus:ring-primary-500 transition-all duration-200 [&>option]:bg-surface"
-            >
-              <option value="ARS">Peso Argentino (ARS)</option>
-              <option value="USD">Dólar Estadounidense (USD)</option>
-            </select>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-muted">Moneda</label>
+              <select
+                {...register('moneda')}
+                className="mt-1 block w-full rounded-xl border border-border bg-surface/50 px-4 py-3 text-main focus:border-primary-500 focus:ring-1 focus:ring-primary-500 transition-all duration-200 [&>option]:bg-surface"
+              >
+                <option value="ARS">Peso Argentino (ARS)</option>
+                <option value="USD">Dólar Estadounidense (USD)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-muted">Frecuencia de Cobro</label>
+              <select
+                {...register('frecuenciaPago', { valueAsNumber: true })}
+                className="mt-1 block w-full rounded-xl border border-border bg-surface/50 px-4 py-3 text-main focus:border-primary-500 focus:ring-1 focus:ring-primary-500 transition-all duration-200 [&>option]:bg-surface"
+              >
+                <option value={1}>Mensual</option>
+                <option value={2}>Quincenal (cada 15 días)</option>
+                <option value={3}>Semanal (cada 7 días)</option>
+                <option value={4}>Diario</option>
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -241,7 +258,7 @@ export function LoanForm() {
               {errors.montoOtorgado && <p className="mt-1 text-xs text-red-400">{errors.montoOtorgado.message}</p>}
             </div>
             <div>
-              <label className="block text-sm font-medium text-muted">Tasa Interés Mensual (%)</label>
+              <label className="block text-sm font-medium text-muted">Tasa Interés (%)</label>
               <input
                 type="number"
                 step="0.1"
@@ -263,7 +280,7 @@ export function LoanForm() {
               {errors.cantidadCtas && <p className="mt-1 text-xs text-red-400">{errors.cantidadCtas.message}</p>}
             </div>
             <div>
-              <label className="block text-sm font-medium text-muted">Sistema</label>
+              <label className="block text-sm font-medium text-muted">Sistema Amortización</label>
               <select
                 {...register('idSistAmortizacion', { valueAsNumber: true })}
                 className="mt-1 block w-full rounded-xl border border-border bg-surface/50 px-4 py-3 text-main focus:border-primary-500 focus:ring-1 focus:ring-primary-500 transition-all duration-200 [&>option]:bg-surface"

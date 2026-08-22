@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using TuCredito.Controllers;
 using TuCredito.DTOs;
 using TuCredito.Services.Interfaces;
@@ -10,21 +12,43 @@ public class CalculadoraService : ICalculadoraService
     {
         ValidarEntry(entry);
 
+        SimulacionPrestamoOutputDTO resultado;
         switch (entry.IdSistAmortizacion)
         {
-            case 2: return CalcularFrances(entry);
-            case 3: return CalcularAleman(entry);
-            case 4: return CalcularAmericano(entry);
-            default: return CalcularDirecto(entry);
+            case 2: resultado = CalcularFrances(entry); break;
+            case 3: resultado = CalcularAleman(entry); break;
+            case 4: resultado = CalcularAmericano(entry); break;
+            default:
+                if (entry.IdSistAmortizacion == 1)
+                    resultado = CalcularFrances(entry);
+                else
+                    resultado = CalcularDirecto(entry);
+                break;
         }
+
+        resultado.TasaEfectivaAnual = CalcularTasaEfectivaAnual(entry.InteresMensual);
+
+        return resultado;
     }
 
-    public decimal CalcularInteresMoratorio(decimal montoCuotaOriginal, DateTime fechaVencimiento, DateTime fechaPago)
+    public decimal CalcularInteresMoratorio(decimal montoCuotaOriginal, DateTime fechaVencimiento, DateTime fechaPago, decimal tasaDiaria = 1.0m, int diasGracia = 0)
     {
         if (fechaPago <= fechaVencimiento) return 0;
-        var diasAtraso = (fechaPago - fechaVencimiento).Days;
-        var interes = montoCuotaOriginal * 0.01m * diasAtraso;
-        return Math.Round(interes, 2);
+        var diasAtraso = (fechaPago.Date - fechaVencimiento.Date).Days;
+        
+        if (diasAtraso <= diasGracia) return 0;
+
+        if (tasaDiaria <= 0) tasaDiaria = 1.0m;
+
+        var interes = montoCuotaOriginal * (tasaDiaria / 100m) * diasAtraso;
+        return Math.Round(interes, 2, MidpointRounding.AwayFromZero);
+    }
+
+    public decimal CalcularTasaEfectivaAnual(decimal tasaMensual)
+    {
+        var i = (double)(tasaMensual / 100);
+        var tea = Math.Pow(1 + i, 12) - 1;
+        return Math.Round((decimal)tea * 100, 2);
     }
 
     private void ValidarEntry(SimulacionPrestamoEntryDTO entry)
@@ -32,11 +56,36 @@ public class CalculadoraService : ICalculadoraService
         if (entry.MontoPrestamo <= 0) throw new ArgumentException("El monto del préstamo debe ser mayor a cero");
         if (entry.CantidadCuotas <= 0) throw new ArgumentException("La cantidad de cuotas debe ser mayor a cero");
         if (entry.InteresMensual < 0) throw new ArgumentException("El interés no puede ser negativo");
+        if (entry.FrecuenciaPago <= 0) entry.FrecuenciaPago = 1;
+    }
+
+    private DateTime CalcularFechaVencimiento(DateTime? fechaInicio, int numeroCuota, int frecuenciaPago)
+    {
+        var inicio = fechaInicio ?? DateTime.Today;
+        return frecuenciaPago switch
+        {
+            2 => inicio.AddDays(15 * numeroCuota), // Quincenal
+            3 => inicio.AddDays(7 * numeroCuota),  // Semanal
+            4 => inicio.AddDays(numeroCuota),      // Diario
+            _ => inicio.AddMonths(numeroCuota)     // Mensual (1)
+        };
+    }
+
+    private decimal ObtenerTasaPeriodica(decimal interesMensual, int frecuenciaPago)
+    {
+        return frecuenciaPago switch
+        {
+            2 => Math.Round(interesMensual / 2m, 4),  // Quincenal
+            3 => Math.Round(interesMensual / 4m, 4),  // Semanal
+            4 => Math.Round(interesMensual / 30m, 4), // Diario
+            _ => interesMensual                      // Mensual (1)
+        };
     }
 
     private SimulacionPrestamoOutputDTO CalcularDirecto(SimulacionPrestamoEntryDTO entry)
     {
-        var interesTotal = entry.MontoPrestamo * (entry.InteresMensual / 100) * entry.CantidadCuotas;
+        var tasaPeriodica = ObtenerTasaPeriodica(entry.InteresMensual, entry.FrecuenciaPago);
+        var interesTotal = entry.MontoPrestamo * (tasaPeriodica / 100m) * entry.CantidadCuotas;
         var totalAPagar = entry.MontoPrestamo + interesTotal;
         var montoCuota = Math.Round(totalAPagar / entry.CantidadCuotas, 0, MidpointRounding.AwayFromZero);
         totalAPagar = montoCuota * entry.CantidadCuotas;
@@ -48,12 +97,15 @@ public class CalculadoraService : ICalculadoraService
         };
 
         var capitalPorCuota = entry.MontoPrestamo / entry.CantidadCuotas;
-        var interesPorCuota = entry.MontoPrestamo * (entry.InteresMensual / 100);
+        var interesPorCuota = entry.MontoPrestamo * (tasaPeriodica / 100m);
         var saldoRestante = entry.MontoPrestamo;
 
         for (int i = 1; i <= entry.CantidadCuotas; i++)
         {
-            var capitalRound = Math.Round(capitalPorCuota, 0, MidpointRounding.AwayFromZero);
+            decimal capitalRound = (i == entry.CantidadCuotas)
+                ? saldoRestante
+                : Math.Round(capitalPorCuota, 0, MidpointRounding.AwayFromZero);
+
             saldoRestante -= capitalRound;
 
             resultado.DetalleCuotas.Add(new CuotaSimuladaDTO
@@ -63,7 +115,7 @@ public class CalculadoraService : ICalculadoraService
                 Capital = capitalRound,
                 Interes = Math.Round(interesPorCuota, 0, MidpointRounding.AwayFromZero),
                 SaldoRestante = saldoRestante > 0 ? saldoRestante : 0,
-                FechaVencimiento = entry.FechaInicio?.AddMonths(i)
+                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, i, entry.FrecuenciaPago)
             });
         }
         return resultado;
@@ -71,20 +123,21 @@ public class CalculadoraService : ICalculadoraService
 
     private SimulacionPrestamoOutputDTO CalcularFrances(SimulacionPrestamoEntryDTO entry)
     {
-        var i = (double)(entry.InteresMensual / 100);
+        var tasaPeriodica = ObtenerTasaPeriodica(entry.InteresMensual, entry.FrecuenciaPago);
+        var i = (double)(tasaPeriodica / 100m);
         var n = entry.CantidadCuotas;
         var P = (double)entry.MontoPrestamo;
 
         decimal cuota;
         if (i == 0)
         {
-             cuota = Math.Round(entry.MontoPrestamo / n, 0, MidpointRounding.AwayFromZero);
+            cuota = Math.Round(entry.MontoPrestamo / n, 0, MidpointRounding.AwayFromZero);
         }
         else
         {
-             var factor = Math.Pow(1 + i, n);
-             var cuotaDouble = P * (i * factor) / (factor - 1);
-             cuota = Math.Round((decimal)cuotaDouble, 0, MidpointRounding.AwayFromZero);
+            var factor = Math.Pow(1 + i, n);
+            var cuotaDouble = P * (i * factor) / (factor - 1);
+            cuota = Math.Round((decimal)cuotaDouble, 0, MidpointRounding.AwayFromZero);
         }
 
         var resultado = new SimulacionPrestamoOutputDTO
@@ -96,13 +149,13 @@ public class CalculadoraService : ICalculadoraService
         var saldo = entry.MontoPrestamo;
         for (int k = 1; k <= n; k++)
         {
-            var interes = Math.Round(saldo * (entry.InteresMensual / 100), 0, MidpointRounding.AwayFromZero);
+            var interes = Math.Round(saldo * (tasaPeriodica / 100m), 0, MidpointRounding.AwayFromZero);
             var capital = cuota - interes;
-            
+
             if (k == n)
             {
                 capital = saldo;
-                cuota = capital + interes; 
+                cuota = capital + interes;
             }
 
             saldo -= capital;
@@ -114,40 +167,39 @@ public class CalculadoraService : ICalculadoraService
                 Capital = capital,
                 Interes = interes,
                 SaldoRestante = saldo > 0 ? saldo : 0,
-                FechaVencimiento = entry.FechaInicio?.AddMonths(k)
+                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago)
             });
         }
-        
+
         resultado.TotalAPagar = resultado.DetalleCuotas.Sum(c => c.Monto);
-        
         return resultado;
     }
 
     private SimulacionPrestamoOutputDTO CalcularAleman(SimulacionPrestamoEntryDTO entry)
     {
+        var tasaPeriodica = ObtenerTasaPeriodica(entry.InteresMensual, entry.FrecuenciaPago);
         var n = entry.CantidadCuotas;
         var amortizacionConstante = Math.Round(entry.MontoPrestamo / n, 0, MidpointRounding.AwayFromZero);
         var saldo = entry.MontoPrestamo;
-        
+
         var resultado = new SimulacionPrestamoOutputDTO
         {
-            MontoCuota = 0, 
+            MontoCuota = 0,
             TotalAPagar = 0
         };
 
         for (int k = 1; k <= n; k++)
         {
-            var interes = Math.Round(saldo * (entry.InteresMensual / 100), 0, MidpointRounding.AwayFromZero);
+            var interes = Math.Round(saldo * (tasaPeriodica / 100m), 0, MidpointRounding.AwayFromZero);
             var capital = amortizacionConstante;
 
             if (k == n)
             {
-                capital = saldo; 
+                capital = saldo;
             }
 
             var cuota = capital + interes;
             saldo -= capital;
-            
             resultado.TotalAPagar += cuota;
 
             resultado.DetalleCuotas.Add(new CuotaSimuladaDTO
@@ -157,26 +209,25 @@ public class CalculadoraService : ICalculadoraService
                 Capital = capital,
                 Interes = interes,
                 SaldoRestante = saldo > 0 ? saldo : 0,
-                FechaVencimiento = entry.FechaInicio?.AddMonths(k)
+                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago)
             });
         }
-        
-        // En alemán la cuota varía, mostramos la primera para referencia inicial
-        resultado.MontoCuota = resultado.DetalleCuotas.First().Monto;
 
+        resultado.MontoCuota = resultado.DetalleCuotas.First().Monto;
         return resultado;
     }
 
     private SimulacionPrestamoOutputDTO CalcularAmericano(SimulacionPrestamoEntryDTO entry)
     {
+        var tasaPeriodica = ObtenerTasaPeriodica(entry.InteresMensual, entry.FrecuenciaPago);
         var n = entry.CantidadCuotas;
-        var interesConstante = Math.Round(entry.MontoPrestamo * (entry.InteresMensual / 100), 0, MidpointRounding.AwayFromZero);
+        var interesConstante = Math.Round(entry.MontoPrestamo * (tasaPeriodica / 100m), 0, MidpointRounding.AwayFromZero);
         var saldo = entry.MontoPrestamo;
 
         var resultado = new SimulacionPrestamoOutputDTO
         {
             MontoCuota = interesConstante,
-            TotalAPagar = 0 
+            TotalAPagar = 0
         };
 
         for (int k = 1; k <= n; k++)
@@ -201,7 +252,7 @@ public class CalculadoraService : ICalculadoraService
                 Capital = capital,
                 Interes = interes,
                 SaldoRestante = saldo > 0 ? saldo : 0,
-                FechaVencimiento = entry.FechaInicio?.AddMonths(k)
+                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago)
             });
         }
 

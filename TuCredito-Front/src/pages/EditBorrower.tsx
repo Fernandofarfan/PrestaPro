@@ -6,6 +6,7 @@ import { PrestatarioDTO } from '../types';
 import { ArrowLeft, AlertTriangle } from 'lucide-react';
 import { BorrowerForm, BorrowerFormData } from '../components/borrowers/BorrowerForm';
 import { useToast } from '../context/ToastContext';
+import { getErrorMessage } from '../utils/apiError';
 
 export function EditBorrower() {
   const navigate = useNavigate();
@@ -45,8 +46,8 @@ export function EditBorrower() {
       await updateBorrower(Number(dni), payload);
       addToast('Cliente actualizado correctamente', 'success');
       navigate('/borrowers');
-    } catch (err: any) {
-      const msg = err.response?.data?.message || 'Error al actualizar el cliente';
+    } catch (err) {
+      const msg = getErrorMessage(err, 'Error al actualizar el cliente');
       setUpdateError(msg);
       addToast(msg, 'error');
     } finally {

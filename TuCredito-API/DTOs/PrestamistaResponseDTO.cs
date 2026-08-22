@@ -8,4 +8,12 @@ public class PrestamistaResponseDTO
     public string Usuario { get; set; } = string.Empty;
     public string Correo { get; set; } = string.Empty;
     public bool EsActivo { get; set; }
+
+    public string? NombreFantasia { get; set; }
+    public string? Cuit { get; set; }
+    public string? Direccion { get; set; }
+    public string? Telefono { get; set; }
+    public decimal TasaMoraDiaria { get; set; } = 1.0m;
+    public int DiasGracia { get; set; } = 0;
+    public string? PoliticaCobranza { get; set; }
 }

@@ -23,7 +23,7 @@ namespace TuCredito.Services.Implementations
             var host = emailSettings["Host"];
             var port = int.Parse(emailSettings["Port"] ?? "587");
             var fromEmail = emailSettings["FromEmail"];
-            var password = emailSettings["Password"];
+            var password = Environment.GetEnvironmentVariable("EMAIL_PASSWORD") ?? emailSettings["Password"];
             var enableSsl = bool.Parse(emailSettings["EnableSsl"] ?? "true");
 
             if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(fromEmail) || string.IsNullOrEmpty(password))
@@ -39,7 +39,7 @@ namespace TuCredito.Services.Implementations
                     client.EnableSsl = enableSsl;
                     client.Credentials = new NetworkCredential(fromEmail, password);
 
-                    var mailMessage = new MailMessage
+                    using var mailMessage = new MailMessage
                     {
                         From = new MailAddress(fromEmail),
                         Subject = subject,

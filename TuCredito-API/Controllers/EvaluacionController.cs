@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TuCredito.DTOs;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Controllers;
+    [Authorize]
     [Route("api/credit-evaluation")]
     [ApiController]
     public class EvaluacionController : ControllerBase
@@ -22,9 +24,9 @@ namespace TuCredito.Controllers;
                 var resultado = await _evaluacionService.EvaluarRiesgoAsync(request, cancellationToken);
                 return Ok(resultado);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { mensaje = "Ocurrió un error al procesar la evaluación", detalle = ex.Message });
+                return StatusCode(500, new { mensaje = "Ocurrió un error al procesar la evaluación" });
             }
         }
     }

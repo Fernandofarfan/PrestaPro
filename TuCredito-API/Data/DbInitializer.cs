@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TuCredito.Models;
+using TuCredito.Security;
 
 namespace TuCredito.Data
 {
@@ -10,13 +11,10 @@ namespace TuCredito.Data
             context.Database.EnsureCreated();
 
             SeedLookups(context);
-            SeedUsers(context);
-            SeedGarantes(context);
-            SeedPrestatarios(context);
-            SeedPrestamos(context);
+            SeedDemoData(context);
         }
 
-        private static void SeedLookups(TuCreditoContext context)
+        public static void SeedLookups(TuCreditoContext context)
         {
             if (!context.EstadosPrestamos.Any())
             {
@@ -24,7 +22,8 @@ namespace TuCredito.Data
                     new EstadosPrestamo { IdEstado = 1, Descripcion = "Activo" },
                     new EstadosPrestamo { IdEstado = 2, Descripcion = "Finalizado" },
                     new EstadosPrestamo { IdEstado = 3, Descripcion = "Eliminado" },
-                    new EstadosPrestamo { IdEstado = 4, Descripcion = "Archivado" }
+                    new EstadosPrestamo { IdEstado = 4, Descripcion = "Archivado" },
+                    new EstadosPrestamo { IdEstado = 5, Descripcion = "Refinanciado" }
                 );
             }
 
@@ -59,6 +58,14 @@ namespace TuCredito.Data
             context.SaveChanges();
         }
 
+        public static void SeedDemoData(TuCreditoContext context)
+        {
+            SeedUsers(context);
+            SeedGarantes(context);
+            SeedPrestatarios(context);
+            SeedPrestamos(context);
+        }
+
         private static void SeedUsers(TuCreditoContext context)
         {
             if (!context.Prestamistas.Any(p => p.Usuario == "demo"))
@@ -66,7 +73,7 @@ namespace TuCredito.Data
                 context.Prestamistas.Add(new Prestamista
                 {
                     Usuario = "demo",
-                    ContraseniaHash = "AQAAAAIAAYagAAAAEGFF3lpqazHBXTkRe0B04cMQ7LcTpdBLR8g52s/2y/LriCUC7sDYlhlu2DpM2/R05w==",
+                    ContraseniaHash = PasswordHasher.Hash("Password123!"),
                     Nombre = "Usuario",
                     Apellido = "Demo",
                     Correo = "demo@tucredito.com",
@@ -79,7 +86,7 @@ namespace TuCredito.Data
                 context.Prestamistas.Add(new Prestamista
                 {
                     Usuario = "admin",
-                    ContraseniaHash = "AQAAAAIAAYagAAAAEGFF3lpqazHBXTkRe0B04cMQ7LcTpdBLR8g52s/2y/LriCUC7sDYlhlu2DpM2/R05w==",
+                    ContraseniaHash = PasswordHasher.Hash("Password123!"),
                     Nombre = "Admin",
                     Apellido = "General",
                     Correo = "admin@tucredito.com",
@@ -96,7 +103,7 @@ namespace TuCredito.Data
                 context.Garantes.AddRange(
                     new Garante { Nombre = "Roberto", Apellido = "Sanchez", Telefono = "11111111", Domicilio = "Calle 1", Correo = "roberto@mail.com", EsActivo = true },
                     new Garante { Nombre = "Lucia", Apellido = "Mendez", Telefono = "22222222", Domicilio = "Calle 2", Correo = "lucia@mail.com", EsActivo = true },
-                    new Garante { Nombre = "Carlos", Apellido = "Tevez", Telefono = "33333333", Domicilio = "Calle 3", Correo = "carlos@mail.com", EsActivo = true }
+                    new Garante { Nombre = "Carlos", Apellido = "Torres", Telefono = "33333333", Domicilio = "Calle 3", Correo = "carlos@mail.com", EsActivo = true }
                 );
                 context.SaveChanges();
             }
@@ -106,21 +113,22 @@ namespace TuCredito.Data
         {
             if (!context.Prestatarios.Any())
             {
+                var prestamistaId = context.Prestamistas.FirstOrDefault(p => p.Usuario == "demo")?.Id ?? 0;
                 var g1 = context.Garantes.FirstOrDefault(g => g.Nombre == "Roberto");
                 var g2 = context.Garantes.FirstOrDefault(g => g.Nombre == "Lucia");
                 var g3 = context.Garantes.FirstOrDefault(g => g.Nombre == "Carlos");
 
                 context.Prestatarios.AddRange(
-                    new Prestatario { Dni = 10000001, Nombre = "Juan", Apellido = "Perez", Telefono = "1144444444", Domicilio = "Av. Corrientes 1000", Correo = "juan.p@mail.com", EsActivo = true, IdGarante = g1?.IdGarante },
-                    new Prestatario { Dni = 10000002, Nombre = "Maria", Apellido = "Gonzalez", Telefono = "1155555555", Domicilio = "Av. Santa Fe 2000", Correo = "maria.g@mail.com", EsActivo = true, IdGarante = g2?.IdGarante },
-                    new Prestatario { Dni = 10000003, Nombre = "Pedro", Apellido = "Rodriguez", Telefono = "1166666666", Domicilio = "Calle Florida 500", Correo = "pedro.r@mail.com", EsActivo = true, IdGarante = g3?.IdGarante },
-                    new Prestatario { Dni = 10000004, Nombre = "Ana", Apellido = "Fernandez", Telefono = "1177777777", Domicilio = "Av. de Mayo 300", Correo = "ana.f@mail.com", EsActivo = true, IdGarante = g1?.IdGarante },
-                    new Prestatario { Dni = 10000005, Nombre = "Diego", Apellido = "Maradona", Telefono = "1188888888", Domicilio = "Segurola y Habana", Correo = "diego10@mail.com", EsActivo = true, IdGarante = g2?.IdGarante },
-                    new Prestatario { Dni = 10000006, Nombre = "Lionel", Apellido = "Messi", Telefono = "1199999999", Domicilio = "Rosario 10", Correo = "lio@mail.com", EsActivo = true, IdGarante = g3?.IdGarante },
-                    new Prestatario { Dni = 10000007, Nombre = "Gabriela", Apellido = "Sabatini", Telefono = "1100000001", Domicilio = "Tenis Club", Correo = "gaby@mail.com", EsActivo = true, IdGarante = g1?.IdGarante },
-                    new Prestatario { Dni = 10000008, Nombre = "Ricardo", Apellido = "Darin", Telefono = "1100000002", Domicilio = "Palermo Hollywood", Correo = "ricardo@mail.com", EsActivo = true, IdGarante = g2?.IdGarante },
-                    new Prestatario { Dni = 10000009, Nombre = "Susana", Apellido = "Gimenez", Telefono = "1100000003", Domicilio = "Barrio Parque", Correo = "su@mail.com", EsActivo = true, IdGarante = g3?.IdGarante },
-                    new Prestatario { Dni = 10000010, Nombre = "Mirtha", Apellido = "Legrand", Telefono = "1100000004", Domicilio = "Av. Libertador", Correo = "mirtha@mail.com", EsActivo = true, IdGarante = g1?.IdGarante }
+                    new Prestatario { Dni = 10000001, IdPrestamista = prestamistaId, Nombre = "Juan", Apellido = "Perez", Telefono = "1144444444", Domicilio = "Av. Corrientes 1000", Correo = "juan.p@mail.com", EsActivo = true, IdGarante = g1?.IdGarante },
+                    new Prestatario { Dni = 10000002, IdPrestamista = prestamistaId, Nombre = "Maria", Apellido = "Gonzalez", Telefono = "1155555555", Domicilio = "Av. Santa Fe 2000", Correo = "maria.g@mail.com", EsActivo = true, IdGarante = g2?.IdGarante },
+                    new Prestatario { Dni = 10000003, IdPrestamista = prestamistaId, Nombre = "Pedro", Apellido = "Rodriguez", Telefono = "1166666666", Domicilio = "Calle Florida 500", Correo = "pedro.r@mail.com", EsActivo = true, IdGarante = g3?.IdGarante },
+                    new Prestatario { Dni = 10000004, IdPrestamista = prestamistaId, Nombre = "Ana", Apellido = "Fernandez", Telefono = "1177777777", Domicilio = "Av. de Mayo 300", Correo = "ana.f@mail.com", EsActivo = true, IdGarante = g1?.IdGarante },
+                    new Prestatario { Dni = 10000005, IdPrestamista = prestamistaId, Nombre = "Diego", Apellido = "Martinez", Telefono = "1188888888", Domicilio = "Av. Rivadavia 5000", Correo = "diego.m@mail.com", EsActivo = true, IdGarante = g2?.IdGarante },
+                    new Prestatario { Dni = 10000006, IdPrestamista = prestamistaId, Nombre = "Lionel", Apellido = "Silva", Telefono = "1199999999", Domicilio = "Calle Salta 800", Correo = "lionel.s@mail.com", EsActivo = true, IdGarante = g3?.IdGarante },
+                    new Prestatario { Dni = 10000007, IdPrestamista = prestamistaId, Nombre = "Gabriela", Apellido = "Alvarez", Telefono = "1100000001", Domicilio = "Calle Jujuy 300", Correo = "gabriela.a@mail.com", EsActivo = true, IdGarante = g1?.IdGarante },
+                    new Prestatario { Dni = 10000008, IdPrestamista = prestamistaId, Nombre = "Ricardo", Apellido = "Diaz", Telefono = "1100000002", Domicilio = "Barrio General Paz", Correo = "ricardo.d@mail.com", EsActivo = true, IdGarante = g2?.IdGarante },
+                    new Prestatario { Dni = 10000009, IdPrestamista = prestamistaId, Nombre = "Susana", Apellido = "Lopez", Telefono = "1100000003", Domicilio = "Barrio Centro", Correo = "susana.l@mail.com", EsActivo = true, IdGarante = g3?.IdGarante },
+                    new Prestatario { Dni = 10000010, IdPrestamista = prestamistaId, Nombre = "Marta", Apellido = "Ledesma", Telefono = "1100000004", Domicilio = "Av. Colon 1500", Correo = "marta.l@mail.com", EsActivo = true, IdGarante = g1?.IdGarante }
                 );
                 context.SaveChanges();
             }
@@ -390,8 +398,10 @@ namespace TuCredito.Data
                     });
                 }
                 context.Cuotas.AddRange(cuotasP6);
+                context.SaveChanges();
                 
                 context.Pagos.Add(new Pago { IdCuota = cuotasP6[0].IdCuota, Monto = 18000, FecPago = DateTime.Now.AddMonths(-1).AddDays(-2), IdMedioPago = 1, Estado = "Aprobado", Observaciones = "Pago inicial", Saldo = 0 });
+                context.SaveChanges();
             }
 
             var p7 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000007);
@@ -541,8 +551,10 @@ namespace TuCredito.Data
                     });
                 }
                 context.Cuotas.AddRange(cuotasP10);
+                context.SaveChanges();
                 
                 context.Pagos.Add(new Pago { IdCuota = cuotasP10[0].IdCuota, Monto = 90000, FecPago = DateTime.Now.AddMonths(-1), IdMedioPago = 2, Estado = "Aprobado", Observaciones = "Transferencia", Saldo = 0 });
+                context.SaveChanges();
             }
 
              var p1_extra = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000001);
@@ -580,11 +592,13 @@ namespace TuCredito.Data
                     });
                 }
                 context.Cuotas.AddRange(cuotasP11);
+                context.SaveChanges();
 
                 foreach (var c in cuotasP11)
                 {
                     context.Pagos.Add(new Pago { IdCuota = c.IdCuota, Monto = 11000, FecPago = c.FecVto, IdMedioPago = 1, Estado = "Aprobado", Observaciones = "Pago OK", Saldo = 0 });
                 }
+                context.SaveChanges();
             }
 
             var p2_extra = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000002);

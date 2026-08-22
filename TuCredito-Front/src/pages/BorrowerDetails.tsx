@@ -6,7 +6,7 @@ import { getLoans } from '../services/loanService';
 import { getDocuments, uploadDocument, deleteDocument, downloadDocument, viewDocument } from '../services/documentService';
 import { evaluateRisk } from '../services/evaluationService';
 import { ArrowLeft, User, Users, FileText, Shield, Upload, Trash2, Download, Edit, Save, X, Eye } from 'lucide-react';
-import { DocumentoDTO, PrestatarioDTO } from '../types';
+import { DocumentoDTO, PrestatarioDTO, EvaluacionCrediticiaResponseDTO, EvaluacionCrediticiaRequestDTO } from '../types';
 import { getLoanStatusLabel } from '../types/enums';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { formatDate } from '../utils/formatters';
@@ -14,6 +14,8 @@ import { useToast } from '../context/ToastContext';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 import { RiskEvaluationModal } from '../components/borrowers/RiskEvaluationModal';
 import { DocumentUploadModal } from '../components/documents/DocumentUploadModal';
+
+const validTabs: ReadonlyArray<string> = ['info', 'loans', 'documents'];
 
 export function BorrowerDetails() {
   const { dni } = useParams<{ dni: string }>();
@@ -23,7 +25,6 @@ export function BorrowerDetails() {
   const queryClient = useQueryClient();
   const { addToast } = useToast();
 
-  const validTabs = ['info', 'loans', 'documents'];
   const tabParam = searchParams.get('tab');
   const initialTab = validTabs.includes(tabParam || '') ? (tabParam as 'info' | 'loans' | 'documents') : 'info';
 
@@ -33,11 +34,11 @@ export function BorrowerDetails() {
   useEffect(() => {
     const currentTab = searchParams.get('tab');
     if (currentTab && validTabs.includes(currentTab)) {
-        setActiveTab(currentTab as any);
+        setActiveTab(currentTab as 'info' | 'loans' | 'documents');
     }
   }, [searchParams]);
 
-  const [riskResult, setRiskResult] = useState<any>(null);
+  const [riskResult, setRiskResult] = useState<EvaluacionCrediticiaResponseDTO | null>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isRiskModalOpen, setIsRiskModalOpen] = useState(false);
 
@@ -136,7 +137,7 @@ export function BorrowerDetails() {
     }
   };
 
-  const handleRiskEval = async (data: any) => {
+  const handleRiskEval = async (data: EvaluacionCrediticiaRequestDTO) => {
     if (!borrower) return;
     setIsEvaluating(true);
     try {
@@ -328,7 +329,7 @@ export function BorrowerDetails() {
                 }`}>
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-bold text-lg">{riskResult.estado}</span>
-                    {riskResult.montoMaximoSugerido > 0 && (
+                    {((riskResult.montoMaximoSugerido ?? 0) > 0) && (
                       <span className="text-sm font-medium px-2 py-1 bg-surface/50 rounded-lg">
                         Max: ${riskResult.montoMaximoSugerido?.toLocaleString()}
                       </span>
@@ -390,8 +391,9 @@ export function BorrowerDetails() {
                      <td className="px-6 py-4 text-main">${loan.montoOtorgado?.toLocaleString()}</td>
                      <td className="px-6 py-4">
                         <StatusBadge variant={
-                          loan.idEstado === 1 ? 'success' : 
-                          loan.idEstado === 2 ? 'warning' : 'error'
+                          loan.idEstado === 1 ? 'info' : 
+                          loan.idEstado === 2 ? 'success' : 
+                          loan.idEstado === 5 ? 'warning' : 'error'
                         }>
                          {getLoanStatusLabel(loan.idEstado)}
                        </StatusBadge>

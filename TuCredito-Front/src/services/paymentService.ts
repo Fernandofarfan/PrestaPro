@@ -6,13 +6,13 @@ export const getPayments = async (): Promise<PagoOutputDTO[]> => {
   return response.data;
 };
 
-export const createPayment = async (data: PagoInputDTO): Promise<any> => {
-  const response = await api.post('/payments', data);
+export const createPayment = async (data: PagoInputDTO): Promise<{ message: string }> => {
+  const response = await api.post<{ message: string }>('/payments', data);
   return response.data;
 };
 
-export const registerAdvancePayment = async (data: PagoInputDTO): Promise<any> => {
-  const response = await api.post('/payments/advance', data);
+export const registerAdvancePayment = async (data: PagoInputDTO): Promise<{ message: string }> => {
+  const response = await api.post<{ message: string }>('/payments/advance', data);
   return response.data;
 };
 

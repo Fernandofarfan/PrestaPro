@@ -22,4 +22,12 @@ namespace TuCredito.DTOs;
         [StringLength(32, MinimumLength = 8, ErrorMessage = "La Nueva Contraseña debe tener entre 8 y 32 caracteres")]
         [RegularExpression(@"^(?=.*[0-9]).*$", ErrorMessage = "La nueva contraseña debe contener al menos un número")]
         public string? NuevaContrasenia { get; set; }
+
+        public string? NombreFantasia { get; set; }
+        public string? Cuit { get; set; }
+        public string? Direccion { get; set; }
+        public string? Telefono { get; set; }
+        public decimal? TasaMoraDiaria { get; set; }
+        public int? DiasGracia { get; set; }
+        public string? PoliticaCobranza { get; set; }
     }

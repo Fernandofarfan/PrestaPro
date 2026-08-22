@@ -1,24 +1,32 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout } from './components/layout/Layout';
-import { Dashboard } from './pages/Dashboard';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
-import { CreateLoan } from './pages/CreateLoan';
-import { LoanDetails } from './pages/LoanDetails';
-import { Loans } from './pages/Loans';
-import { Borrowers } from './pages/Borrowers';
-import { CreateBorrower } from './pages/CreateBorrower';
-import { EditBorrower } from './pages/EditBorrower';
-import { BorrowerDetails } from './pages/BorrowerDetails';
-import { Payments } from './pages/Payments';
-import { Calculator } from './pages/Calculator';
-import { Settings } from './pages/Settings';
 import { NotFound } from './pages/NotFound';
 import { ToastProvider } from './context/ToastContext';
 
+const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
+const CreateLoan = lazy(() => import('./pages/CreateLoan').then(m => ({ default: m.CreateLoan })));
+const LoanDetails = lazy(() => import('./pages/LoanDetails').then(m => ({ default: m.LoanDetails })));
+const Loans = lazy(() => import('./pages/Loans').then(m => ({ default: m.Loans })));
+const Borrowers = lazy(() => import('./pages/Borrowers').then(m => ({ default: m.Borrowers })));
+const CreateBorrower = lazy(() => import('./pages/CreateBorrower').then(m => ({ default: m.CreateBorrower })));
+const EditBorrower = lazy(() => import('./pages/EditBorrower').then(m => ({ default: m.EditBorrower })));
+const BorrowerDetails = lazy(() => import('./pages/BorrowerDetails').then(m => ({ default: m.BorrowerDetails })));
+const Payments = lazy(() => import('./pages/Payments').then(m => ({ default: m.Payments })));
+const Calculator = lazy(() => import('./pages/Calculator').then(m => ({ default: m.Calculator })));
+const CashManagement = lazy(() => import('./pages/CashManagement').then(m => ({ default: m.CashManagement })));
+const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
+const AuditLogs = lazy(() => import('./pages/AuditLogs').then(m => ({ default: m.AuditLogs })));
+
 const queryClient = new QueryClient();
+
+function PageLoader() {
+  return <div className="flex items-center justify-center p-10 text-muted-foreground">Cargando...</div>;
+}
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -39,17 +47,19 @@ function AppRoutes() {
           <Layout />
         </ProtectedRoute>
       }>
-        <Route index element={<Dashboard />} />
-        <Route path="loans" element={<Loans />} />
-        <Route path="loans/create" element={<CreateLoan />} />
-        <Route path="loans/:id" element={<LoanDetails />} />
-        <Route path="borrowers" element={<Borrowers />} />
-        <Route path="borrowers/create" element={<CreateBorrower />} />
-        <Route path="borrowers/edit/:dni" element={<EditBorrower />} />
-        <Route path="borrowers/:dni" element={<BorrowerDetails />} />
-        <Route path="payments" element={<Payments />} />
-        <Route path="calculator" element={<Calculator />} />
-        <Route path="settings" element={<Settings />} />
+        <Route index element={<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>} />
+        <Route path="loans" element={<Suspense fallback={<PageLoader />}><Loans /></Suspense>} />
+        <Route path="loans/create" element={<Suspense fallback={<PageLoader />}><CreateLoan /></Suspense>} />
+        <Route path="loans/:id" element={<Suspense fallback={<PageLoader />}><LoanDetails /></Suspense>} />
+        <Route path="borrowers" element={<Suspense fallback={<PageLoader />}><Borrowers /></Suspense>} />
+        <Route path="borrowers/create" element={<Suspense fallback={<PageLoader />}><CreateBorrower /></Suspense>} />
+        <Route path="borrowers/edit/:dni" element={<Suspense fallback={<PageLoader />}><EditBorrower /></Suspense>} />
+        <Route path="borrowers/:dni" element={<Suspense fallback={<PageLoader />}><BorrowerDetails /></Suspense>} />
+        <Route path="payments" element={<Suspense fallback={<PageLoader />}><Payments /></Suspense>} />
+        <Route path="caja" element={<Suspense fallback={<PageLoader />}><CashManagement /></Suspense>} />
+        <Route path="calculator" element={<Suspense fallback={<PageLoader />}><Calculator /></Suspense>} />
+        <Route path="settings" element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />
+        <Route path="audit" element={<Suspense fallback={<PageLoader />}><AuditLogs /></Suspense>} />
       </Route>
 
       <Route path="*" element={<NotFound />} />

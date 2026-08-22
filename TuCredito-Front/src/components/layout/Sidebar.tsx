@@ -1,4 +1,4 @@
-import { LayoutDashboard, Wallet, Users, Banknote, Calculator, Settings, LogOut, X } from 'lucide-react';
+import { LayoutDashboard, Wallet, Users, Banknote, Calculator, Settings, LogOut, X, ShieldCheck, Landmark } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
@@ -8,7 +8,9 @@ const sidebarItems = [
   { icon: Wallet, label: 'Préstamos', to: '/loans' },
   { icon: Users, label: 'Clientes', to: '/borrowers' },
   { icon: Banknote, label: 'Pagos', to: '/payments' },
+  { icon: Landmark, label: 'Caja y Tesorería', to: '/caja' },
   { icon: Calculator, label: 'Calculadora', to: '/calculator' },
+  { icon: ShieldCheck, label: 'Auditoría', to: '/audit' },
   { icon: Settings, label: 'Configuración', to: '/settings' },
 ];
 
@@ -37,11 +39,11 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       )}>
         <div className="flex h-20 items-center justify-between px-6">
           <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-primary-600 to-accent-pink flex items-center justify-center">
-                  <span className="font-bold text-white text-lg">T</span>
+              <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-primary-600 to-accent-pink flex items-center justify-center shadow-md shadow-primary-500/20">
+                  <span className="font-bold text-white text-lg">P</span>
               </div>
               <div>
-                  <h1 className="text-xl font-bold tracking-tight text-main">Tu Crédito</h1>
+                  <h1 className="text-xl font-bold tracking-tight text-main">PrestaPro</h1>
               </div>
           </div>
           {/* Close button mobile */}

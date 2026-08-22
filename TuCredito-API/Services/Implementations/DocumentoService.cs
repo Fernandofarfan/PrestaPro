@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TuCredito.DTOs.Documentos;
 using TuCredito.MinIO;
 using TuCredito.Models;
+using TuCredito.Security;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Services.Implementations
@@ -10,11 +11,13 @@ namespace TuCredito.Services.Implementations
     {
         private readonly TuCreditoContext _context;
         private readonly IFileStorage _fileStorage;
+        private readonly ICurrentUserService _currentUser;
 
-        public DocumentoService(TuCreditoContext context, IFileStorage fileStorage)
+        public DocumentoService(TuCreditoContext context, IFileStorage fileStorage, ICurrentUserService currentUser)
         {
             _context = context;
             _fileStorage = fileStorage;
+            _currentUser = currentUser;
         }
 
         public async Task SubirAsync(SubirDocumentoRequestDTO request, CancellationToken cancellationToken = default)
@@ -33,19 +36,23 @@ namespace TuCredito.Services.Implementations
             if (!allowedTypes.Contains(request.Archivo.ContentType.ToLower()))
                 throw new ArgumentException("Formato de archivo no válido. Solo PDF, JPEG y PNG.");
 
-            if (request.UsuarioId == 1) // ID 1 es demo 
+            var prestamistaId = _currentUser.PrestamistaId;
             {
-                var count = await _context.Documentos.CountAsync(d => d.SubidoPor == 1 && d.Activo, cancellationToken);
-                if (count >= 10)
-                    throw new InvalidOperationException("La cuenta DEMO ha alcanzado el límite de archivos (10).");
+                var count = await _context.Documentos.CountAsync(d => d.SubidoPor == prestamistaId && d.Activo, cancellationToken);
+                if (count >= 100)
+                    throw new InvalidOperationException("Ha alcanzado el límite de archivos (100).");
             }
 
             await ValidarEntidadAsync(request.EntidadTipo, request.EntidadId, cancellationToken);
 
+            var nombreArchivo = Path.GetFileName(request.Archivo.FileName);
+            if (string.IsNullOrWhiteSpace(nombreArchivo))
+                throw new ArgumentException("El nombre del archivo es inválido.");
+
             var ruta = $"{request.EntidadTipo.ToLower()}/" +
                        $"{request.EntidadId}/" +
                        $"{request.TipoDocumento.ToLower()}/" +
-                       $"{Guid.NewGuid()}_{request.Archivo.FileName}";
+                       $"{Guid.NewGuid()}_{nombreArchivo}";
 
             using var stream = request.Archivo.OpenReadStream();
             await _fileStorage.SubirAsync(stream, ruta, request.Archivo.ContentType, cancellationToken);
@@ -55,7 +62,7 @@ namespace TuCredito.Services.Implementations
                 EntidadTipo = request.EntidadTipo,
                 EntidadId = request.EntidadId,
                 TipoDocumento = request.TipoDocumento,
-                NombreOriginal = request.Archivo.FileName,
+                NombreOriginal = nombreArchivo,
                 RutaStorage = ruta,
                 ContentType = request.Archivo.ContentType,
                 SubidoPor = request.UsuarioId,
@@ -90,13 +97,17 @@ namespace TuCredito.Services.Implementations
 
         public async Task<(Stream Stream, string ContentType, string NombreOriginal)> DescargarAsync(int idDocumento, CancellationToken cancellationToken = default)
         {
-            if (idDocumento <= 0) throw new ArgumentException("ID de documento inv�lido.");
+            if (idDocumento <= 0) throw new ArgumentException("ID de documento inválido.");
+
+            var prestamistaId = _currentUser.PrestamistaId;
 
             var documento = await _context.Documentos
                 .FirstOrDefaultAsync(d => d.IdDocumento == idDocumento && d.Activo, cancellationToken);
 
             if (documento == null)
                 throw new Exception("Documento no encontrado.");
+
+            await ValidarEntidadAsync(documento.EntidadTipo, documento.EntidadId, cancellationToken);
 
             var stream = await _fileStorage.DescargarAsync(documento.RutaStorage, cancellationToken);
 
@@ -113,22 +124,24 @@ namespace TuCredito.Services.Implementations
             if (documento == null)
                 throw new Exception("Documento no encontrado.");
 
-            // Hard Delete: Eliminar archivo físico de MinIO y registro de BD
-            await _fileStorage.EliminarAsync(documento.RutaStorage, cancellationToken);
-            
+            await ValidarEntidadAsync(documento.EntidadTipo, documento.EntidadId, cancellationToken);
+
             _context.Documentos.Remove(documento);
             await _context.SaveChangesAsync(cancellationToken);
+
+            await _fileStorage.EliminarAsync(documento.RutaStorage, cancellationToken);
         }
 
         private async Task ValidarEntidadAsync(string entidadTipo, int entidadId, CancellationToken cancellationToken)
         {
             var tipo = entidadTipo.Trim().ToLower();
+            var prestamistaId = _currentUser.PrestamistaId;
 
             switch (tipo)
             {
                 case "prestatario":
                     {
-                        var existe = await _context.Prestatarios.AnyAsync(p => p.Dni == entidadId, cancellationToken);
+                        var existe = await _context.Prestatarios.AnyAsync(p => p.Dni == entidadId && p.IdPrestamista == prestamistaId, cancellationToken);
                         if (!existe)
                             throw new Exception($"Prestatario con ID {entidadId} no encontrado.");
                         break;
@@ -136,9 +149,9 @@ namespace TuCredito.Services.Implementations
 
                 case "prestamo":
                     {
-                        var existe = await _context.Prestamos.AnyAsync(p => p.IdPrestamo == entidadId, cancellationToken);
+                        var existe = await _context.Prestamos.AnyAsync(p => p.IdPrestamo == entidadId && p.IdPrestamista == prestamistaId, cancellationToken);
                         if (!existe)
-                            throw new Exception($"Pr�stamo con ID {entidadId} no encontrado.");
+                            throw new Exception($"Préstamo con ID {entidadId} no encontrado.");
                         break;
                     }
 

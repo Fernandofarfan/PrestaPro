@@ -27,9 +27,9 @@ namespace TuCredito.Controllers;
                 var lista = await _service.GetAll(cancellationToken);
                 return Ok(lista);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al obtener los préstamos.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener los préstamos." });
             }
 
         }
@@ -44,9 +44,9 @@ namespace TuCredito.Controllers;
                     return NotFound(new { message = "Préstamo no encontrado." });
                 return Ok(prestamo);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al obtener el préstamo.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener el préstamo." });
             }
         }
 
@@ -58,9 +58,9 @@ namespace TuCredito.Controllers;
                 var lista = await _service.GetPrestamoConFiltro(nombre, estado, mesVto, anio, cancellationToken);
                 return Ok(lista);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al filtrar préstamos.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al filtrar préstamos." });
             }
         }
 
@@ -74,9 +74,9 @@ namespace TuCredito.Controllers;
                     return NotFound(new { message = "Resumen no encontrado." });
                 return Ok(resumen);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al obtener el resumen del préstamo.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener el resumen del préstamo." });
             }
         }
 
@@ -90,9 +90,9 @@ namespace TuCredito.Controllers;
                 
                 return StatusCode(201, new { message = "Préstamo registrado correctamente." });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al registrar el préstamo.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al registrar el préstamo." });
             }
         }
 
@@ -105,9 +105,9 @@ namespace TuCredito.Controllers;
                 if (resultado) return Ok(new { message = "Préstamo finalizado correctamente." });
                 return BadRequest(new { message = "No se pudo finalizar el préstamo." });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al finalizar el préstamo.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al finalizar el préstamo." });
             }
         }
 
@@ -120,9 +120,39 @@ namespace TuCredito.Controllers;
                 if (resultado) return Ok(new { message = "Préstamo eliminado correctamente." });
                 return BadRequest(new { message = "No se pudo eliminar el préstamo." });
             }
+            catch (Exception)
+            {
+                return StatusCode(500, new { message = "Error al eliminar el préstamo." });
+            }
+        }
+
+        [HttpGet("{id}/refinanciar-preview")]
+        public async Task<ActionResult<RefinanciacionPreviewDTO>> ObtenerPreviewRefinanciacion(int id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var preview = await _service.GetRefinanciacionPreview(id, cancellationToken);
+                return Ok(preview);
+            }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "Error al eliminar el préstamo.", error = ex.Message });
+                return StatusCode(500, new { message = ex.Message });
+            }
+        }
+
+        [HttpPost("refinanciar")]
+        public async Task<ActionResult<PrestamoDTO>> Refinanciar([FromBody] RefinanciarPrestamoRequestDTO dto, CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+
+            try
+            {
+                var nuevoPrestamo = await _service.RefinanciarPrestamo(dto, cancellationToken);
+                return Ok(nuevoPrestamo);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message });
             }
         }
     }

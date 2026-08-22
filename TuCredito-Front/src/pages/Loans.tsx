@@ -5,7 +5,7 @@ import { Plus, Search, Filter, ArrowUpRight, AlertCircle, X, Download, Trash2, I
 import { exportToPDF } from '../utils/pdfGenerator';
 import { exportToExcel } from '../utils/excelGenerator';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { LoanStatus, getLoanStatusLabel } from '../types/enums';
+import { LoanStatus, getLoanStatusLabel, getPaymentFrequencyLabel } from '../types/enums';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 import { useToast } from '../context/ToastContext';
 import { useLoanAliases } from '../hooks/useLoanAliases';
@@ -273,6 +273,7 @@ export function Loans() {
                   <option value={0}>Todos</option>
                   <option value={LoanStatus.Active}>Activo</option>
                   <option value={LoanStatus.Finished}>Finalizado</option>
+                  <option value={LoanStatus.Refinanced}>Refinanciado</option>
                   <option value={LoanStatus.Deleted}>Eliminado</option>
                 </select>
               </div>
@@ -395,10 +396,11 @@ export function Loans() {
                     {loan.fechaOtorgamiento ? new Date(loan.fechaOtorgamiento).toLocaleDateString() : '-'}
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
-                      ${loan.idEstado === 1 ? 'bg-green-500/10 text-green-500' : 
-                        loan.idEstado === 2 ? 'bg-blue-500/10 text-blue-500' : 
-                        'bg-red-500/10 text-red-500'}`}>
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold
+                      ${loan.idEstado === 1 ? 'bg-emerald-500/10 text-emerald-400' : 
+                        loan.idEstado === 2 ? 'bg-blue-500/10 text-blue-400' : 
+                        loan.idEstado === 5 ? 'bg-amber-500/10 text-amber-400' :
+                        'bg-rose-500/10 text-rose-400'}`}>
                       {getLoanStatusLabel(loan.idEstado)}
                     </span>
                   </td>

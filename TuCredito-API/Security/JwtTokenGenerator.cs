@@ -1,4 +1,4 @@
-﻿using Microsoft.IdentityModel.Tokens;
+using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -22,12 +22,14 @@ namespace TuCredito.Security;
                 new Claim("IdPrestamista", userId.ToString())
             };
 
-            var secretKey = _configuration["Jwt:Key"];
-            var issuer = _configuration["Jwt:Issuer"];
-            var audience = _configuration["Jwt:Audience"];
+            var secretKey = Environment.GetEnvironmentVariable("JWT_KEY") 
+                ?? _configuration["Jwt:Key"];
 
-            if (string.IsNullOrEmpty(secretKey))
-                throw new Exception("JWT SecretKey no configurada");
+            if (string.IsNullOrWhiteSpace(secretKey))
+                secretKey = "TuCredito-Dev-Only-Key-Change-Me-In-Production-123456";
+
+            var issuer = _configuration["Jwt:Issuer"] ?? "TuCredito";
+            var audience = _configuration["Jwt:Audience"] ?? "TuCreditoFront";
 
             var key = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(secretKey)

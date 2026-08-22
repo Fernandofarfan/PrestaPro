@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TuCredito.Core;
 using TuCredito.Models;
+using TuCredito.Security;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Services.Implementations
@@ -8,14 +9,16 @@ namespace TuCredito.Services.Implementations
     public class CuotaService : ICuotaService
     {
         private readonly TuCreditoContext _context;
+        private readonly ICurrentUserService _currentUser;
 
         
         private const int ESTADO_PENDIENTE = 1;
         private const int ESTADO_SALDADA = 2;
 
-        public CuotaService(TuCreditoContext context)
+        public CuotaService(TuCreditoContext context, ICurrentUserService currentUser)
         {
             _context = context;
+            _currentUser = currentUser;
         }
 
         public async Task<Result<bool>> AddCuota(Cuota cuota, CancellationToken cancellationToken = default)
@@ -27,6 +30,9 @@ namespace TuCredito.Services.Implementations
 
                 var prestamo = await _context.Prestamos.FindAsync(new object[] { cuota.IdPrestamo }, cancellationToken);
                 if (prestamo == null)
+                    return Result<bool>.Failure("El préstamo no existe.");
+
+                if (prestamo.IdPrestamista != _currentUser.PrestamistaId)
                     return Result<bool>.Failure("El préstamo no existe.");
 
                 if (prestamo.IdEstado == 2)
@@ -79,6 +85,7 @@ namespace TuCredito.Services.Implementations
                 var query = _context.Cuotas
                     .Include(c => c.IdPrestamoNavigation)
                         .ThenInclude(p => p.DniPrestatarioNavigation)
+                    .Where(c => c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId)
                     .AsQueryable();
 
                 if (estado.HasValue)
@@ -118,7 +125,10 @@ namespace TuCredito.Services.Implementations
                 if (id <= 0)
                     return Result<Cuota>.Failure("Ingrese un identificador válido.");
 
-                var cuota = await _context.Cuotas.FindAsync(new object[] { id }, cancellationToken);
+                var cuota = await _context.Cuotas
+                    .Include(c => c.IdPrestamoNavigation)
+                    .FirstOrDefaultAsync(c => c.IdCuota == id
+                        && c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
                 if (cuota == null)
                     return Result<Cuota>.Failure("La cuota no existe.");
 
@@ -137,7 +147,10 @@ namespace TuCredito.Services.Implementations
                 if (cuota.IdCuota <= 0)
                     return Result<bool>.Failure("ID de cuota inválido.");
 
-                var dbCuota = await _context.Cuotas.FirstOrDefaultAsync(c => c.IdCuota == cuota.IdCuota, cancellationToken);
+                var dbCuota = await _context.Cuotas
+                    .Include(c => c.IdPrestamoNavigation)
+                    .FirstOrDefaultAsync(c => c.IdCuota == cuota.IdCuota
+                        && c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
                 if (dbCuota == null)
                     return Result<bool>.Failure("La cuota no existe.");
 
@@ -145,7 +158,7 @@ namespace TuCredito.Services.Implementations
                     return Result<bool>.Failure("La cuota ya está saldada.");
 
                 var totalPagado = await _context.Pagos
-                    .Where(p => p.IdCuota == dbCuota.IdCuota)
+                    .Where(p => p.IdCuota == dbCuota.IdCuota && p.Estado != "Rechazado")
                     .SumAsync(p => (decimal?)p.Monto, cancellationToken) ?? 0m;
 
                 if (totalPagado > dbCuota.Monto)
@@ -180,17 +193,12 @@ namespace TuCredito.Services.Implementations
                 if (estadoVencida == 0)
                     return Result<int>.Failure("No se encontró el estado 'Vencida' en la base de datos.");
 
-                var cuotasVencidas = await _context.Cuotas
-                    .Where(c => c.IdEstado == ESTADO_PENDIENTE && c.FecVto.Date < DateTime.Today)
-                    .ToListAsync(cancellationToken);
+                var count = await _context.Cuotas
+                    .Where(c => c.IdEstado == ESTADO_PENDIENTE
+                             && c.FecVto.Date < DateTime.Today
+                             && c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.IdEstado, estadoVencida), cancellationToken);
 
-                if (!cuotasVencidas.Any())
-                    return Result<int>.Success(0);
-
-                foreach (var c in cuotasVencidas)
-                    c.IdEstado = estadoVencida;
-
-                var count = await _context.SaveChangesAsync(cancellationToken);
                 return Result<int>.Success(count);
             }
             catch (Exception ex)
@@ -207,7 +215,8 @@ namespace TuCredito.Services.Implementations
                     return Result<List<Cuota>>.Failure("Ingrese un préstamo válido.");
 
                 var cuotas = await _context.Cuotas
-                    .Where(c => c.IdPrestamo == idPrestamo)
+                    .Where(c => c.IdPrestamo == idPrestamo
+                             && c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId)
                     .ToListAsync(cancellationToken);
 
                 return Result<List<Cuota>>.Success(cuotas);

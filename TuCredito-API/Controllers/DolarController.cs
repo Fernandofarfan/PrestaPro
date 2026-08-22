@@ -22,9 +22,9 @@ namespace TuCredito.Controllers;
             {
                 return await _service.GetDolarOficialAsync(cancellationToken);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { message = "Error al obtener la cotización del dólar.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener la cotización del dólar." });
             }
         }
     }

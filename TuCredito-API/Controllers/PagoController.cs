@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AutoMapper;
 using TuCredito.DTOs;
@@ -6,6 +7,7 @@ using TuCredito.Services.Implementations;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Controllers;
+    [Authorize]
     [Route("api/payments")]
     [ApiController]
     public class PagoController : ControllerBase
@@ -28,9 +30,9 @@ namespace TuCredito.Controllers;
                 var dtos = _mapper.Map<List<PagoOutputDTO>>(pagos);
                 return Ok(dtos);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al obtener los pagos.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener los pagos." });
             }
         }
 
@@ -47,9 +49,9 @@ namespace TuCredito.Controllers;
             {
                 return BadRequest(new { message = ex.Message });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al obtener el pago.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener el pago." });
             }
         }
 
@@ -67,9 +69,9 @@ namespace TuCredito.Controllers;
             {
                 return BadRequest(new { message = ex.Message });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al filtrar pagos.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al filtrar pagos." });
             }
         }
 
@@ -83,7 +85,7 @@ namespace TuCredito.Controllers;
             {
                 var pago = _mapper.Map<Pago>(nvoPago);
                 await _service.NewPago(pago, cancellationToken);
-                return Ok(new { message = "Pago registrado correctamente" });
+                return Ok(new { message = "Pago registrado correctamente", idPago = pago.IdPago });
             }
             catch (ArgumentException ex)
             {
@@ -93,9 +95,9 @@ namespace TuCredito.Controllers;
             {
                 return Conflict(new { message = ex.Message });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al registrar el pago.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al registrar el pago." });
             }
         }
 
@@ -109,15 +111,15 @@ namespace TuCredito.Controllers;
             {
                 var pago = _mapper.Map<Pago>(nvoPago);
                 await _service.RegistrarPagoAnticipadoAsync(pago, cancellationToken);
-                return Ok(new { message = "Pago anticipado registrado correctamente" });
+                return Ok(new { message = "Pago anticipado registrado correctamente", idPago = pago.IdPago });
             }
             catch (ArgumentException ex)
             {
                 return BadRequest(new { message = ex.Message });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al registrar el pago anticipado.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al registrar el pago anticipado." });
             }
         }
 
@@ -126,6 +128,10 @@ namespace TuCredito.Controllers;
         {
             if (string.IsNullOrWhiteSpace(estado)) 
                 return BadRequest(new { message = "El estado es obligatorio" });
+
+            var estadosPermitidos = new[] { "Pendiente", "Pagado", "Vencido", "Cancelado", "Rechazado", "Anulado" };
+            if (!estadosPermitidos.Contains(estado, StringComparer.OrdinalIgnoreCase))
+                return BadRequest(new { message = $"Estado no válido. Valores permitidos: {string.Join(", ", estadosPermitidos)}" });
 
             try
             {
@@ -136,9 +142,9 @@ namespace TuCredito.Controllers;
             {
                 return BadRequest(new { message = ex.Message });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al actualizar el estado del pago.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al actualizar el estado del pago." });
             }
         }
     }

@@ -56,19 +56,19 @@ INSERT INTO Prestamistas (usuario, contraseniaHash, nombre, apellido, correo, es
 INSERT INTO Garantes (nombre, apellido, telefono, domicilio, correo, esActivo) VALUES 
 ('Roberto', 'Sanchez', '11111111', 'Calle 1', 'roberto@mail.com', 1),
 ('Lucia', 'Mendez', '22222222', 'Calle 2', 'lucia@mail.com', 1),
-('Carlos', 'Tevez', '33333333', 'Calle 3', 'carlos@mail.com', 1);
+('Carlos', 'Torres', '33333333', 'Calle 3', 'carlos@mail.com', 1);
 
-INSERT INTO Prestatarios (DNI, nombre, apellido, telefono, domicilio, correo, esActivo, idGarante) VALUES 
-(10000001, 'Juan', 'Perez', '1144444444', 'Av. Corrientes 1000', 'juan.p@mail.com', 1, 1),
-(10000002, 'Maria', 'Gonzalez', '1155555555', 'Av. Santa Fe 2000', 'maria.g@mail.com', 1, 2),
-(10000003, 'Pedro', 'Rodriguez', '1166666666', 'Calle Florida 500', 'pedro.r@mail.com', 1, 3),
-(10000004, 'Ana', 'Fernandez', '1177777777', 'Av. de Mayo 300', 'ana.f@mail.com', 1, 1),
-(10000005, 'Diego', 'Maradona', '1188888888', 'Segurola y Habana', 'diego10@mail.com', 1, 2),
-(10000006, 'Lionel', 'Messi', '1199999999', 'Rosario 10', 'lio@mail.com', 1, 3),
-(10000007, 'Gabriela', 'Sabatini', '1100000001', 'Tenis Club', 'gaby@mail.com', 1, 1),
-(10000008, 'Ricardo', 'Darin', '1100000002', 'Palermo Hollywood', 'ricardo@mail.com', 1, 2),
-(10000009, 'Susana', 'Gimenez', '1100000003', 'Barrio Parque', 'su@mail.com', 1, 3),
-(10000010, 'Mirtha', 'Legrand', '1100000004', 'Av. Libertador', 'mirtha@mail.com', 1, 1);
+INSERT INTO Prestatarios (DNI, idPrestamista, nombre, apellido, telefono, domicilio, correo, esActivo, idGarante) VALUES 
+(10000001, 1, 'Juan', 'Perez', '1144444444', 'Av. Corrientes 1000', 'juan.p@mail.com', 1, 1),
+(10000002, 1, 'Maria', 'Gonzalez', '1155555555', 'Av. Santa Fe 2000', 'maria.g@mail.com', 1, 2),
+(10000003, 1, 'Pedro', 'Rodriguez', '1166666666', 'Calle Florida 500', 'pedro.r@mail.com', 1, 3),
+(10000004, 1, 'Ana', 'Fernandez', '1177777777', 'Av. de Mayo 300', 'ana.f@mail.com', 1, 1),
+(10000005, 1, 'Diego', 'Martinez', '1188888888', 'Av. Rivadavia 5000', 'diego.m@mail.com', 1, 2),
+(10000006, 1, 'Lionel', 'Silva', '1199999999', 'Calle Salta 800', 'lionel.s@mail.com', 1, 3),
+(10000007, 1, 'Gabriela', 'Alvarez', '1100000001', 'Calle Jujuy 300', 'gabriela.a@mail.com', 1, 1),
+(10000008, 1, 'Ricardo', 'Diaz', '1100000002', 'Barrio General Paz', 'ricardo.d@mail.com', 1, 2),
+(10000009, 1, 'Susana', 'Lopez', '1100000003', 'Barrio Centro', 'susana.l@mail.com', 1, 3),
+(10000010, 1, 'Marta', 'Ledesma', '1100000004', 'Av. Colon 1500', 'marta.l@mail.com', 1, 1);
 
 INSERT INTO Prestamos (DNI_Prestatario, idPrestamista, montoOtorgado, tasaInteres, Cantidad_ctas, fechaOtorgamiento, Fec_1erVto, fechaFinEstimada, idEstado, idSistAmortizacion, saldoRestante) VALUES 
 (10000001, 1, 50000.00, 10.00, 6, '2025-01-10', '2025-02-10', '2025-07-10', 2, 4, 0.00); -- ID 1
@@ -145,7 +145,7 @@ INSERT INTO Cuotas (idPrestamo, nroCuota, Fec_Vto, Monto, Interes, SaldoPendient
 (5, 3, '2026-03-04', 6000, 0, 6000, 1); -- ID 36
 
 INSERT INTO Pagos (idCuota, monto, Fec_Pago, idMedioPago, estado, observaciones, saldo) VALUES
-(34, 7000, '2026-01-04', 1, 'Aprobado', 'Golazo', 0);
+(34, 7000, '2026-01-04', 1, 'Aprobado', 'Pago en termino', 0);
 
 
 INSERT INTO Prestamos (DNI_Prestatario, idPrestamista, montoOtorgado, tasaInteres, Cantidad_ctas, fechaOtorgamiento, Fec_1erVto, fechaFinEstimada, idEstado, idSistAmortizacion, saldoRestante) VALUES 
@@ -157,7 +157,7 @@ INSERT INTO Cuotas (idPrestamo, nroCuota, Fec_Vto, Monto, Interes, SaldoPendient
 (6, 12, '2026-03-10', 90000, 500, 90000, 1);  -- ID 39
 
 INSERT INTO Pagos (idCuota, monto, Fec_Pago, idMedioPago, estado, observaciones, saldo) VALUES
-(37, 90000, '2026-01-09', 2, 'Aprobado', 'Transferencia Suiza', 0);
+(37, 90000, '2026-01-09', 2, 'Aprobado', 'Transferencia', 0);
 
 INSERT INTO Prestamos (DNI_Prestatario, idPrestamista, montoOtorgado, tasaInteres, Cantidad_ctas, fechaOtorgamiento, Fec_1erVto, fechaFinEstimada, idEstado, idSistAmortizacion, saldoRestante) VALUES 
 (10000008, 1, 100000.00, 5.00, 12, '2025-06-01', '2025-07-01', '2026-06-01', 2, 1, 0.00); -- ID 7

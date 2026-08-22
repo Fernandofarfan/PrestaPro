@@ -3,20 +3,22 @@ import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { simulateLoan, createLoan } from '../services/loanService';
 import { getBorrowers } from '../services/borrowerService';
-import { SimulacionPrestamoEntryDTO } from '../types';
+import { SimulacionPrestamoEntryDTO, SimulacionPrestamoOutputDTO, CuotaSimuladaDTO } from '../types';
 import { Calculator as CalculatorIcon, DollarSign, Calendar, Percent, User, X, Check, Search, CalendarDays, BookOpen, ChevronUp, ChevronDown } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { formatCurrency, formatDate } from '../utils/formatters';
-import { LoanStatus } from '../types/enums';
+import { getErrorMessage } from '../utils/apiError';
+import { LoanStatus, getPaymentFrequencyLabel } from '../types/enums';
 
 export function Calculator() {
   const { register, handleSubmit } = useForm<SimulacionPrestamoEntryDTO>({
     defaultValues: {
       idSistAmortizacion: 1,
+      frecuenciaPago: 1,
       moneda: 'ARS'
     }
   });
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<SimulacionPrestamoOutputDTO | null>(null);
   const [simulationParams, setSimulationParams] = useState<SimulacionPrestamoEntryDTO | null>(null);
   
   const { addToast } = useToast();
@@ -46,8 +48,8 @@ export function Calculator() {
       setResult(data);
       addToast('Simulación calculada correctamente', 'success');
     },
-    onError: (error: any) => {
-      addToast(error.response?.data?.message || 'Error al calcular la simulación', 'error');
+    onError: (error: Error) => {
+      addToast(getErrorMessage(error, 'Error al calcular la simulación'), 'error');
     }
   });
 
@@ -61,19 +63,19 @@ export function Calculator() {
       queryClient.invalidateQueries({ queryKey: ['loans'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-kpis'] });
     },
-    onError: (error: any) => {
-      addToast(error.response?.data?.message || 'Error al crear el préstamo', 'error');
+    onError: (error: Error) => {
+      addToast(getErrorMessage(error, 'Error al crear el préstamo'), 'error');
     }
   });
 
   const onSubmit = (data: SimulacionPrestamoEntryDTO) => {
-    // Convert strings to numbers
     const payload = {
         montoPrestamo: Number(data.montoPrestamo),
         interesMensual: Number(data.interesMensual),
         cantidadCuotas: Number(data.cantidadCuotas),
         fechaInicio: new Date().toISOString(),
         idSistAmortizacion: Number(data.idSistAmortizacion),
+        frecuenciaPago: Number(data.frecuenciaPago || 1),
         moneda: data.moneda
     };
     setSimulationParams(payload);
@@ -89,6 +91,7 @@ export function Calculator() {
       montoOtorgado: simulationParams.montoPrestamo,
       cantidadCtas: simulationParams.cantidadCuotas,
       tasaInteres: simulationParams.interesMensual,
+      frecuenciaPago: simulationParams.frecuenciaPago || 1,
       idEstado: LoanStatus.Active,
       fechaOtorgamiento: new Date(creationData.fechaOtorgamiento).toISOString(),
       fec1erVto: new Date(creationData.fec1erVto).toISOString(),
@@ -158,7 +161,7 @@ export function Calculator() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-muted mb-1">Tasa Mensual (%)</label>
+              <label className="block text-sm font-medium text-muted mb-1">Tasa Periódica (%)</label>
               <div className="relative">
                 <Percent className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
                 <input
@@ -181,6 +184,22 @@ export function Calculator() {
                   className="w-full bg-surface/50 border border-border rounded-lg pl-10 pr-4 py-2.5 text-main placeholder-muted focus:outline-none focus:border-primary-500 transition-colors"
                   placeholder="12"
                 />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-muted mb-1">Frecuencia de Pago</label>
+              <div className="relative">
+                <CalendarDays className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
+                <select
+                  {...register('frecuenciaPago')}
+                  className="w-full bg-surface/50 border border-border rounded-lg pl-10 pr-4 py-2.5 text-main focus:outline-none focus:border-primary-500 transition-colors appearance-none"
+                >
+                    <option value="1">Mensual</option>
+                    <option value="2">Quincenal (cada 15 días)</option>
+                    <option value="3">Semanal (cada 7 días)</option>
+                    <option value="4">Diario</option>
+                </select>
               </div>
             </div>
 
@@ -214,36 +233,36 @@ export function Calculator() {
             </button>
           </form>
 
-            <div className="mt-6 pt-6 border-t border-border">
-                <button 
-                    type="button"
-                    onClick={() => setIsGuideOpen(!isGuideOpen)}
-                    className="flex items-center justify-between w-full text-sm font-medium text-main mb-3 hover:text-primary-500 transition-colors group"
-                >
-                    <div className="flex items-center gap-2">
-                        <BookOpen className="h-4 w-4 text-primary-500 group-hover:scale-110 transition-transform" />
-                        Guía de Sistemas
-                    </div>
-                    {isGuideOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                </button>
-                
-                {isGuideOpen && (
-                    <div className="space-y-3 text-xs text-muted animate-in fade-in slide-in-from-top-2">
-                        <div className="p-3 bg-surfaceHighlight/30 rounded-lg border border-border/50">
-                            <span className="font-bold text-main block mb-1">Francés</span>
-                            Cuota constante. Al principio pagas más interés y menos capital. Ideal para cuotas fijas.
-                        </div>
-                        <div className="p-3 bg-surfaceHighlight/30 rounded-lg border border-border/50">
-                            <span className="font-bold text-main block mb-1">Alemán</span>
-                            Amortización de capital constante. La cuota disminuye con el tiempo. Pagas menos intereses totales.
-                        </div>
-                        <div className="p-3 bg-surfaceHighlight/30 rounded-lg border border-border/50">
-                            <span className="font-bold text-main block mb-1">Americano</span>
-                            Pagas solo intereses durante el plazo. El capital se devuelve todo junto al final.
-                        </div>
-                    </div>
-                )}
-            </div>
+          <div className="mt-6 pt-6 border-t border-border">
+            <button 
+              type="button"
+              onClick={() => setIsGuideOpen(!isGuideOpen)}
+              className="flex items-center justify-between w-full text-sm font-medium text-main mb-3 hover:text-primary-500 transition-colors group"
+            >
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-primary-500 group-hover:scale-110 transition-transform" />
+                Guía de Sistemas
+              </div>
+              {isGuideOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+            
+            {isGuideOpen && (
+              <div className="space-y-3 text-xs text-muted animate-in fade-in slide-in-from-top-2">
+                <div className="p-3 bg-surfaceHighlight/30 rounded-lg border border-border/50">
+                  <span className="font-bold text-main block mb-1">Francés</span>
+                  Cuota constante. Al principio pagas más interés y menos capital. Ideal para cuotas fijas.
+                </div>
+                <div className="p-3 bg-surfaceHighlight/30 rounded-lg border border-border/50">
+                  <span className="font-bold text-main block mb-1">Alemán</span>
+                  Amortización de capital constante. La cuota disminuye con el tiempo. Pagas menos intereses totales.
+                </div>
+                <div className="p-3 bg-surfaceHighlight/30 rounded-lg border border-border/50">
+                  <span className="font-bold text-main block mb-1">Americano</span>
+                  Pagas solo intereses durante el plazo. El capital se devuelve todo junto al final.
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Resultados */}
@@ -252,24 +271,30 @@ export function Calculator() {
             <div className="glass-panel p-6 rounded-2xl border border-border animate-in fade-in slide-in-from-bottom-4 duration-500">
                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
                   <div className="p-4 rounded-xl bg-surfaceHighlight/50 border border-border">
-                     <p className="text-xs text-muted mb-1">Cuota Promedio</p>
+                     <p className="text-xs text-muted mb-1">Frecuencia</p>
                      <p className="text-lg font-bold text-primary-400">
-                        {formatCurrency(result.detalleCuotas.reduce((acc: number, curr: any) => acc + curr.monto, 0) / result.detalleCuotas.length, simulationParams?.moneda)}
+                        {getPaymentFrequencyLabel(simulationParams?.frecuenciaPago || 1)}
                      </p>
-                  </div>
-                  <div className="p-4 rounded-xl bg-surfaceHighlight/50 border border-border">
-                     <p className="text-xs text-muted mb-1">Total Intereses</p>
-                     <p className="text-lg font-bold text-accent-pink">
-                        {formatCurrency(result.detalleCuotas.reduce((acc: number, curr: any) => acc + curr.interes, 0), simulationParams?.moneda)}
-                     </p>
-                  </div>
+                   </div>
+                   <div className="p-4 rounded-xl bg-surfaceHighlight/50 border border-border">
+                      <p className="text-xs text-muted mb-1">Total Intereses</p>
+                      <p className="text-lg font-bold text-accent-pink">
+                         {formatCurrency(result.detalleCuotas.reduce((acc: number, curr: CuotaSimuladaDTO) => acc + curr.interes, 0), simulationParams?.moneda)}
+                      </p>
+                   </div>
                    <div className="p-4 rounded-xl bg-surfaceHighlight/50 border border-border">
                      <p className="text-xs text-muted mb-1">Total a Pagar</p>
                      <p className="text-lg font-bold text-main">
-                        {formatCurrency(result.detalleCuotas.reduce((acc: number, curr: any) => acc + curr.monto, 0), simulationParams?.moneda)}
+                        {formatCurrency(result.detalleCuotas.reduce((acc: number, curr: CuotaSimuladaDTO) => acc + curr.monto, 0), simulationParams?.moneda)}
                      </p>
                   </div>
-               </div>
+                  <div className="p-4 rounded-xl bg-surfaceHighlight/50 border border-border">
+                     <p className="text-xs text-muted mb-1">TEA (CFT aprox.)</p>
+                     <p className="text-lg font-bold text-main">
+                        {result.tasaEfectivaAnual != null ? `${result.tasaEfectivaAnual}%` : '-'}
+                     </p>
+                  </div>
+                </div>
 
                <div className="overflow-hidden rounded-xl border border-border">
                 <table className="w-full text-sm text-left">
@@ -284,7 +309,7 @@ export function Calculator() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {result.detalleCuotas.map((cuota: any, index: number) => (
+                    {result.detalleCuotas.map((cuota: CuotaSimuladaDTO, index: number) => (
                       <tr key={index} className="hover:bg-surfaceHighlight/30">
                         <td className="px-4 py-2.5 text-muted">{cuota.numeroCuota}</td>
                         <td className="px-4 py-2.5 font-medium text-main">{formatCurrency(cuota.monto, simulationParams?.moneda)}</td>
@@ -413,7 +438,7 @@ export function Calculator() {
                         </div>
                          <div>
                             <span className="text-muted block">Cuotas</span>
-                            <span className="text-main font-medium">{simulationParams?.cantidadCuotas}</span>
+                            <span className="text-main font-medium">{simulationParams?.cantidadCuotas} ({getPaymentFrequencyLabel(simulationParams?.frecuenciaPago || 1)})</span>
                         </div>
                     </div>
                 </div>

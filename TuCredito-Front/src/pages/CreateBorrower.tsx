@@ -5,6 +5,7 @@ import { PrestatarioDTO } from '../types';
 import { ArrowLeft } from 'lucide-react';
 import { BorrowerForm, BorrowerFormData } from '../components/borrowers/BorrowerForm';
 import { useToast } from '../context/ToastContext';
+import { getErrorMessage } from '../utils/apiError';
 
 export function CreateBorrower() {
   const navigate = useNavigate();
@@ -33,8 +34,8 @@ export function CreateBorrower() {
       await createBorrower(payload);
       addToast('Cliente registrado correctamente', 'success');
       navigate('/borrowers');
-    } catch (err: any) {
-      addToast(err.response?.data?.message || 'Error al registrar el cliente', 'error');
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Error al registrar el cliente'), 'error');
     } finally {
       setIsLoading(false);
     }

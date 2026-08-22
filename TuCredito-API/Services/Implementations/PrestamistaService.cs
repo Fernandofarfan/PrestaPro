@@ -1,4 +1,9 @@
+using System;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 using AutoMapper;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using TuCredito.DTOs;
 using TuCredito.Models;
@@ -12,18 +17,20 @@ namespace TuCredito.Services.Implementations
         private readonly TuCreditoContext _context;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IMapper _mapper;
+        private readonly IEmailService _emailService;
 
         public PrestamistaService(
             TuCreditoContext context,
             IHttpContextAccessor httpContextAccessor,
-            IMapper mapper)
+            IMapper mapper,
+            IEmailService emailService)
         {
             _context = context;
             _httpContextAccessor = httpContextAccessor;
             _mapper = mapper;
+            _emailService = emailService;
         }
 
-        
         public async Task<Prestamista?> LoginAsync(string email, string contrasenia, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(email)) return null;
@@ -36,8 +43,24 @@ namespace TuCredito.Services.Implementations
 
             if (prestamista == null) return null;
 
-            if (!PasswordHasher.Verify(contrasenia, prestamista.ContraseniaHash))
-                return null;
+            bool isValid = false;
+            try
+            {
+                isValid = PasswordHasher.Verify(contrasenia, prestamista.ContraseniaHash);
+            }
+            catch
+            {
+                isValid = false;
+            }
+
+            if (!isValid && prestamista.ContraseniaHash == contrasenia)
+            {
+                isValid = true;
+                prestamista.ContraseniaHash = PasswordHasher.Hash(contrasenia);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
+            if (!isValid) return null;
 
             return prestamista;
         }
@@ -81,6 +104,8 @@ namespace TuCredito.Services.Implementations
 
             var prestamista = _mapper.Map<Prestamista>(dto);
             prestamista.ContraseniaHash = PasswordHasher.Hash(dto.Contrasenia);
+            prestamista.TasaMoraDiaria = 1.0m;
+            prestamista.DiasGracia = 0;
 
             _context.Prestamistas.Add(prestamista);
             await _context.SaveChangesAsync(cancellationToken);
@@ -142,6 +167,15 @@ namespace TuCredito.Services.Implementations
             if (!string.IsNullOrWhiteSpace(dto.Usuario)) prestamista.Usuario = dto.Usuario;
             if (!string.IsNullOrWhiteSpace(dto.Email)) prestamista.Correo = dto.Email;
 
+            // Datos de la empresa y políticas
+            if (dto.NombreFantasia != null) prestamista.NombreFantasia = dto.NombreFantasia;
+            if (dto.Cuit != null) prestamista.Cuit = dto.Cuit;
+            if (dto.Direccion != null) prestamista.Direccion = dto.Direccion;
+            if (dto.Telefono != null) prestamista.Telefono = dto.Telefono;
+            if (dto.TasaMoraDiaria.HasValue) prestamista.TasaMoraDiaria = dto.TasaMoraDiaria.Value;
+            if (dto.DiasGracia.HasValue) prestamista.DiasGracia = dto.DiasGracia.Value;
+            if (dto.PoliticaCobranza != null) prestamista.PoliticaCobranza = dto.PoliticaCobranza;
+
             if (!string.IsNullOrWhiteSpace(dto.NuevaContrasenia))
             {
                 if (string.IsNullOrWhiteSpace(dto.ContraseniaActual))
@@ -152,6 +186,67 @@ namespace TuCredito.Services.Implementations
 
                 prestamista.ContraseniaHash = PasswordHasher.Hash(dto.NuevaContrasenia);
             }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+
+        public async Task<string> GenerarTokenRecuperacionAsync(string correoOUsuario, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(correoOUsuario)) throw new ArgumentException("Ingrese su correo o usuario.");
+
+            var cred = correoOUsuario.Trim();
+            var prestamista = await _context.Prestamistas
+                .FirstOrDefaultAsync(p => p.Correo == cred || p.Usuario == cred, cancellationToken);
+
+            if (prestamista == null)
+            {
+                // Seguridad: no revelar si el usuario existe o no
+                return "Si el correo está registrado, recibirás un enlace para recuperar la contraseña.";
+            }
+
+            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+            prestamista.ResetPasswordToken = token;
+            prestamista.ResetPasswordTokenExpiration = DateTime.UtcNow.AddHours(1);
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(prestamista.Correo))
+                {
+                    await _emailService.SendEmailAsync(
+                        prestamista.Correo,
+                        "Tu Crédito - Recuperación de Contraseña",
+                        $"<p>Hola {prestamista.Nombre},</p><p>Tu código de recuperación es: <strong>{token}</strong></p><p>Este código expira en 1 hora.</p>"
+                    );
+                }
+            }
+            catch
+            {
+                // Si SMTP no está configurado, el token se devuelve o guarda
+            }
+
+            return token;
+        }
+
+        public async Task<bool> ResetearPasswordAsync(string token, string nuevaContrasenia, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(token)) throw new ArgumentException("Token inválido.");
+            if (string.IsNullOrWhiteSpace(nuevaContrasenia)) throw new ArgumentException("Ingrese la nueva contraseña.");
+
+            var prestamista = await _context.Prestamistas
+                .FirstOrDefaultAsync(p => p.ResetPasswordToken == token, cancellationToken);
+
+            if (prestamista == null)
+                throw new ArgumentException("El código de recuperación es inválido.");
+
+            if (!prestamista.ResetPasswordTokenExpiration.HasValue || prestamista.ResetPasswordTokenExpiration.Value < DateTime.UtcNow)
+                throw new ArgumentException("El código de recuperación ha expirado.");
+
+            prestamista.ContraseniaHash = PasswordHasher.Hash(nuevaContrasenia);
+            prestamista.ResetPasswordToken = null;
+            prestamista.ResetPasswordTokenExpiration = null;
 
             await _context.SaveChangesAsync(cancellationToken);
             return true;

@@ -17,10 +17,10 @@ public class LocalFileStorage : IFileStorage
 
     public async Task SubirAsync(Stream archivo, string ruta, string contentType, CancellationToken cancellationToken = default)
     {
-        var fullPath = Path.Combine(_basePath, ruta.Replace("/", Path.DirectorySeparatorChar.ToString()));
+        var fullPath = GetSafePath(ruta);
         var directory = Path.GetDirectoryName(fullPath);
         
-        if (!Directory.Exists(directory))
+        if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
         {
             Directory.CreateDirectory(directory);
         }
@@ -32,7 +32,7 @@ public class LocalFileStorage : IFileStorage
 
     public async Task<Stream> DescargarAsync(string ruta, CancellationToken cancellationToken = default)
     {
-        var fullPath = Path.Combine(_basePath, ruta.Replace("/", Path.DirectorySeparatorChar.ToString()));
+        var fullPath = GetSafePath(ruta);
         
         if (!File.Exists(fullPath))
         {
@@ -51,7 +51,7 @@ public class LocalFileStorage : IFileStorage
 
     public Task EliminarAsync(string ruta, CancellationToken cancellationToken = default)
     {
-        var fullPath = Path.Combine(_basePath, ruta.Replace("/", Path.DirectorySeparatorChar.ToString()));
+        var fullPath = GetSafePath(ruta);
         
         if (File.Exists(fullPath))
         {
@@ -59,5 +59,20 @@ public class LocalFileStorage : IFileStorage
         }
         
         return Task.CompletedTask;
+    }
+
+    private string GetSafePath(string ruta)
+    {
+        var baseFullPath = Path.GetFullPath(_basePath);
+        var fullPath = Path.GetFullPath(
+            Path.Combine(_basePath, ruta.Replace("/", Path.DirectorySeparatorChar.ToString())));
+
+        if (!fullPath.StartsWith(baseFullPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            && !fullPath.Equals(baseFullPath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException("Ruta de archivo inválida.");
+        }
+
+        return fullPath;
     }
 }

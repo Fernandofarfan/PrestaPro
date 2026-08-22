@@ -1,7 +1,9 @@
+using System.Data;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using TuCredito.DTOs;
 using TuCredito.Models;
+using TuCredito.Security;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Services.Implementations
@@ -10,6 +12,7 @@ namespace TuCredito.Services.Implementations
     {
         private readonly TuCreditoContext _context;
         private readonly IMapper _mapper;
+        private readonly ICurrentUserService _currentUser;
 
         private const int CUOTA_PENDIENTE = 1;
         private const int CUOTA_SALDADA = 2;
@@ -20,10 +23,11 @@ namespace TuCredito.Services.Implementations
 
         private const string PAGO_REGISTRADO = "Aprobado";
 
-        public PagoService(TuCreditoContext context, IMapper mapper)
+        public PagoService(TuCreditoContext context, IMapper mapper, ICurrentUserService currentUser)
         {
             _context = context;
             _mapper = mapper;
+            _currentUser = currentUser;
         }
 
         public async Task<List<Pago>> GetAllPagos(CancellationToken cancellationToken = default)
@@ -32,6 +36,7 @@ namespace TuCredito.Services.Implementations
                 .Include(p => p.IdCuotaNavigation)
                     .ThenInclude(c => c.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.DniPrestatarioNavigation)
+                .Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId)
                 .OrderByDescending(p => p.FecPago)
                 .ToListAsync(cancellationToken);
         }
@@ -40,7 +45,12 @@ namespace TuCredito.Services.Implementations
         {
             if (id <= 0) throw new ArgumentException("Ingrese un identificador válido.");
 
-            var pago = await _context.Pagos.FindAsync(new object[] { id }, cancellationToken);
+            var pago = await _context.Pagos
+                .Include(p => p.IdCuotaNavigation)
+                    .ThenInclude(c => c.IdPrestamoNavigation)
+                .FirstOrDefaultAsync(p => p.IdPago == id
+                    && p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
+
             if (pago == null) throw new ArgumentException("No se encontró el pago indicado.");
 
             return pago;
@@ -56,6 +66,7 @@ namespace TuCredito.Services.Implementations
                 .Include(p => p.IdCuotaNavigation)
                     .ThenInclude(c => c.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.DniPrestatarioNavigation)
+                .Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId)
                 .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(nombre))
@@ -79,9 +90,9 @@ namespace TuCredito.Services.Implementations
             return _mapper.Map<List<PagoOutputDTO>>(pagos);
         }
 
-        public async Task<bool> NewPago(Pago pago, CancellationToken cancellationToken = default)
+        public async Task<bool> NewPago(Pago pago, CancellationToken cancellationToken = default, bool mustBeLastPending = false)
         {
-            using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
             try
             {
@@ -104,8 +115,25 @@ namespace TuCredito.Services.Implementations
                 if (prestamo == null)
                     throw new InvalidOperationException("La cuota no tiene un préstamo asociado.");
 
+                if (prestamo.IdPrestamista != _currentUser.PrestamistaId)
+                    throw new ArgumentException("Número de cuota incorrecto.");
+
                 if (prestamo.IdEstado == PRESTAMO_ELIMINADO)
                     throw new ArgumentException("No se pueden registrar pagos de un préstamo eliminado.");
+
+                if (mustBeLastPending)
+                {
+                    var ultimaPendiente = await _context.Cuotas
+                        .Where(c => c.IdPrestamo == prestamo.IdPrestamo && c.IdEstado == CUOTA_PENDIENTE)
+                        .OrderByDescending(c => c.NroCuota)
+                        .FirstOrDefaultAsync(cancellationToken);
+
+                    if (ultimaPendiente == null)
+                        throw new ArgumentException("No hay cuotas pendientes para cancelar anticipadamente.");
+
+                    if (pago.IdCuota != ultimaPendiente.IdCuota)
+                        throw new ArgumentException("Solo se permite pagar anticipadamente la última cuota pendiente.");
+                }
 
                 var saldoActualCuota = cuotaObjetivo.SaldoPendiente ?? cuotaObjetivo.Monto;
 
@@ -153,8 +181,25 @@ namespace TuCredito.Services.Implementations
                 pago.Saldo = cuotaObjetivo.SaldoPendiente ?? 0;
 
                 await _context.Pagos.AddAsync(pago, cancellationToken);
-
                 await _context.SaveChangesAsync(cancellationToken);
+
+                // Registro automático de Ingreso en Caja
+                var medioPagoDesc = (await _context.MediosDePagos.FindAsync(new object[] { pago.IdMedioPago }, cancellationToken))?.Descripcion ?? "Efectivo";
+
+                _context.CajaMovimientos.Add(new CajaMovimiento
+                {
+                    IdPrestamista = prestamo.IdPrestamista,
+                    Fecha = pago.FecPago.Date,
+                    Tipo = "Ingreso",
+                    Concepto = $"Cobro Cuota #{cuotaObjetivo.NroCuota} (Préstamo #{prestamo.IdPrestamo})",
+                    Monto = pago.Monto,
+                    MedioPago = medioPagoDesc,
+                    IdPrestamo = prestamo.IdPrestamo,
+                    IdPago = pago.IdPago,
+                    FechaCreacion = DateTime.UtcNow
+                });
+                await _context.SaveChangesAsync(cancellationToken);
+
                 await transaction.CommitAsync(cancellationToken);
 
                 return true;
@@ -171,7 +216,11 @@ namespace TuCredito.Services.Implementations
             if (id <= 0) throw new ArgumentException("Ingrese un identificador válido.");
             if (string.IsNullOrWhiteSpace(estado)) throw new ArgumentException("Ingrese un estado válido.");
 
-            var pago = await _context.Pagos.FindAsync(new object[] { id }, cancellationToken);
+            var pago = await _context.Pagos
+                .Include(p => p.IdCuotaNavigation)
+                    .ThenInclude(c => c.IdPrestamoNavigation)
+                .FirstOrDefaultAsync(p => p.IdPago == id
+                    && p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
             if (pago == null) throw new ArgumentException("No se encontró el pago indicado.");
 
             pago.Estado = estado;
@@ -185,31 +234,7 @@ namespace TuCredito.Services.Implementations
             if (pago == null) throw new ArgumentNullException(nameof(pago));
             if (pago.IdCuota <= 0) throw new ArgumentException("Ingrese una cuota válida.");
 
-            var cuota = await _context.Cuotas
-                .Include(c => c.IdPrestamoNavigation)
-                .FirstOrDefaultAsync(c => c.IdCuota == pago.IdCuota, cancellationToken);
-
-            if (cuota == null) throw new ArgumentException("Cuota no encontrada.");
-
-            var prestamo = cuota.IdPrestamoNavigation;
-            if (prestamo == null) throw new ArgumentException("Préstamo no encontrado.");
-
-            if (prestamo.IdEstado != PRESTAMO_ACTIVO)
-                throw new ArgumentException("El préstamo no está activo.");
-
-            // Última pendiente del préstamo
-            var ultimaPendiente = await _context.Cuotas
-                .Where(c => c.IdPrestamo == prestamo.IdPrestamo && c.IdEstado == CUOTA_PENDIENTE)
-                .OrderByDescending(c => c.NroCuota)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (ultimaPendiente == null)
-                throw new ArgumentException("No hay cuotas pendientes para cancelar anticipadamente.");
-
-            if (cuota.IdCuota != ultimaPendiente.IdCuota)
-                throw new ArgumentException("Solo se permite pagar anticipadamente la última cuota pendiente.");
-
-            await NewPago(pago, cancellationToken);
+            await NewPago(pago, cancellationToken, mustBeLastPending: true);
             return true;
         }
 
@@ -219,7 +244,8 @@ namespace TuCredito.Services.Implementations
 
             return await _context.Pagos
                 .Include(p => p.IdCuotaNavigation)
-                .Where(p => p.IdCuotaNavigation.IdPrestamo == id)
+                .Where(p => p.IdCuotaNavigation.IdPrestamo == id
+                         && p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId)
                 .ToListAsync(cancellationToken);
         }
     }

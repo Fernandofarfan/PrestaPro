@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using TuCredito.Services.Implementations.Clients;
 
 namespace TuCredito.Controllers;
+    [Authorize]
     [Route("api/debts")]
     [ApiController]
     public class DeudasController : ControllerBase
@@ -31,9 +33,9 @@ namespace TuCredito.Controllers;
 
                 return Ok(resultado);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error interno al consultar deudas", error = ex.Message });
+                return StatusCode(500, new { message = "Error interno al consultar deudas" });
             }
         }
     }

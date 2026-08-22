@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using AutoMapper;
@@ -6,6 +7,7 @@ using TuCredito.Models;
 using TuCredito.Services.Interfaces;
 
 namespace TuCredito.Controllers;
+    [Authorize]
     [Route("api/borrowers")]
     [ApiController]
     public class PrestatarioController : ControllerBase
@@ -39,9 +41,9 @@ namespace TuCredito.Controllers;
         {
             return BadRequest(new { message = ex.Message });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new { message = "Error al crear el prestatario.", error = ex.Message });
+            return StatusCode(500, new { message = "Error al crear el prestatario." });
         }
     }
 
@@ -58,9 +60,9 @@ namespace TuCredito.Controllers;
                 var dto = _mapper.Map<PrestatarioDTO>(prestatario);
                 return Ok(dto);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al obtener el prestatario.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener el prestatario." });
             }
         }
 
@@ -84,30 +86,27 @@ namespace TuCredito.Controllers;
                 var dtos = _mapper.Map<List<PrestatarioDTO>>(lista);
                 return Ok(dtos);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al obtener los prestatarios.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener los prestatarios." });
             }
         }
 
         [HttpPut("{dni:int}")]
-        public async Task<IActionResult> Actualizar(int dni, [FromBody] Prestatario prestatario, CancellationToken cancellationToken)
+        public async Task<IActionResult> Actualizar(int dni, [FromBody] PrestatarioUpdateDTO dto, CancellationToken cancellationToken)
         {
             try
             {
-                if (dni != prestatario.Dni)
-                    return BadRequest(new { message = "El DNI de la URL no coincide con el del cuerpo." });
-
-                var actualizado = await _service.ActualizarAsync(prestatario, cancellationToken);
+                var actualizado = await _service.ActualizarAsync(dni, dto, cancellationToken);
 
                 if (!actualizado)
                     return NotFound(new { message = "No se pudo actualizar. Prestatario no encontrado." });
 
                 return NoContent();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al actualizar el prestatario.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al actualizar el prestatario." });
             }
         }
 
@@ -123,9 +122,9 @@ namespace TuCredito.Controllers;
 
                 return NoContent();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { message = "Error al cambiar el estado del prestatario.", error = ex.Message });
+                return StatusCode(500, new { message = "Error al cambiar el estado del prestatario." });
             }
         }
     }
