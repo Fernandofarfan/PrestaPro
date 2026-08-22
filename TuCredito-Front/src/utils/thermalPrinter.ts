@@ -158,9 +158,15 @@ export const printThermalReceipt = (
   </div>` : ''}
 
   <div class="divider"></div>
+  <div class="text-center" style="margin: 6px 0;">
+    <img src="https://api.qrserver.com/v1/create-qr-code/?size=90x90&margin=0&data=${encodeURIComponent(`${window.location.origin}/verify/${payment.idPago}`)}" width="70" height="70" alt="QR Verificación" style="display:block; margin:0 auto;" />
+    <div style="font-size: 8px; margin-top: 2px;">Escanear para verificar comprobante</div>
+  </div>
+
+  <div class="divider"></div>
   <div class="footer">
     <p>¡Gracias por su puntualidad!</p>
-    <p>Valide este comprobante guardando este ticket.</p>
+    <p>Comprobante oficial verificado en PrestaPro.</p>
   </div>
 </body>
 </html>

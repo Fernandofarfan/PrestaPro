@@ -76,7 +76,8 @@ export function Calculator() {
         fechaInicio: new Date().toISOString(),
         idSistAmortizacion: Number(data.idSistAmortizacion),
         frecuenciaPago: Number(data.frecuenciaPago || 1),
-        moneda: data.moneda
+        moneda: data.moneda,
+        excluirDomingos: Boolean(data.excluirDomingos)
     };
     setSimulationParams(payload);
     mutation.mutate(payload);
@@ -96,7 +97,8 @@ export function Calculator() {
       fechaOtorgamiento: new Date(creationData.fechaOtorgamiento).toISOString(),
       fec1erVto: new Date(creationData.fec1erVto).toISOString(),
       idSistAmortizacion: simulationParams.idSistAmortizacion || 1, 
-      moneda: simulationParams.moneda || 'ARS'
+      moneda: simulationParams.moneda || 'ARS',
+      excluirDomingos: simulationParams.excluirDomingos
     });
   };
 
@@ -217,6 +219,18 @@ export function Calculator() {
                     <option value="4">Americano (Solo Interés)</option>
                 </select>
               </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 p-3 bg-surfaceHighlight/30 border border-border/60 rounded-xl">
+              <input
+                type="checkbox"
+                id="excluirDomingosCalc"
+                {...register('excluirDomingos')}
+                className="w-4 h-4 rounded border-border text-primary-600 focus:ring-primary-500 cursor-pointer"
+              />
+              <label htmlFor="excluirDomingosCalc" className="text-xs font-semibold text-main cursor-pointer select-none">
+                Excluir Domingos (Días comerciales)
+              </label>
             </div>
 
             <button

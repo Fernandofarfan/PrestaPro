@@ -25,3 +25,7 @@ export const crearMovimientoCaja = async (dto: NuevoMovimientoCajaDTO): Promise<
 export const eliminarMovimientoCaja = async (id: number): Promise<void> => {
   await api.delete(`/caja/movimientos/${id}`);
 };
+
+export const transferirCajas = async (dto: { cuentaOrigen: string; cuentaDestino: string; monto: number; observaciones?: string }): Promise<void> => {
+  await api.post('/caja/transferencia', dto);
+};

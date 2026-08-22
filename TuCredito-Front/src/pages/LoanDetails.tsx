@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getLoanById, getLoanSummary, deleteLoan, getRefinanciacionPreview, refinanciarLoan } from '../services/loanService';
+import { getLoanById, getLoanSummary, deleteLoan, getRefinanciacionPreview, refinanciarLoan, getPayoffPreview, executePayoff } from '../services/loanService';
 import { getInstallments } from '../services/installmentService';
 import { getBorrowerByDni } from '../services/borrowerService';
 import { getProfile } from '../services/authService';
@@ -26,13 +26,15 @@ import {
   CalendarDays,
   DollarSign,
   Printer,
-  History
+  History,
+  ShieldCheck,
+  Award
 } from 'lucide-react';
-import { Cuota, RefinanciacionPreviewDTO, RefinanciarPrestamoRequestDTO } from '../types';
+import { Cuota, RefinanciacionPreviewDTO, RefinanciarPrestamoRequestDTO, PayoffPreviewDTO } from '../types';
 import { LoanStatus, InstallmentStatus, getLoanStatusLabel, getInstallmentStatusLabel, getPaymentFrequencyLabel } from '../types/enums';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { formatCurrency, formatDate } from '../utils/formatters';
-import { exportLoanDetailPDF, exportLoanContractPDF, exportPromissoryNotePDF, generateWhatsAppPaymentLink } from '../utils/pdfGenerator';
+import { exportLoanDetailPDF, exportLoanContractPDF, exportPromissoryNotePDF, exportDebtFreeCertificatePDF, generateWhatsAppPaymentLink } from '../utils/pdfGenerator';
 import { printThermalReceipt } from '../utils/thermalPrinter';
 import { sendUpcomingDueReminder, sendOverdueNotice } from '../utils/whatsappUtils';
 import { LoanTimeline } from '../components/loans/LoanTimeline';
@@ -140,6 +142,37 @@ export function LoanDetails() {
     },
     onError: (err: any) => {
       addToast(err?.response?.data?.message || 'Error al procesar la refinanciación', 'error');
+    }
+  });
+
+  const [isPayoffModalOpen, setIsPayoffModalOpen] = useState(false);
+  const [payoffPaymentMethod, setPayoffPaymentMethod] = useState(1);
+  const [payoffDiscountMora, setPayoffDiscountMora] = useState(0);
+  const [payoffNotes, setPayoffNotes] = useState('');
+
+  const { data: payoffPreview, isLoading: isLoadingPayoff } = useQuery<PayoffPreviewDTO>({
+    queryKey: ['payoffPreview', loanId],
+    queryFn: () => getPayoffPreview(loanId),
+    enabled: isPayoffModalOpen && !!loanId,
+  });
+
+  const payoffMutation = useMutation({
+    mutationFn: (data: any) => executePayoff(loanId, data),
+    onSuccess: () => {
+      addToast('¡Préstamo liquidado y cancelado exitosamente! Se ha emitido el Certificado de Libre Deuda.', 'success');
+      setIsPayoffModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['loans'] });
+      queryClient.invalidateQueries({ queryKey: ['loan', loanId] });
+      queryClient.invalidateQueries({ queryKey: ['installments', loanId] });
+      queryClient.invalidateQueries({ queryKey: ['loanSummary', loanId] });
+      queryClient.invalidateQueries({ queryKey: ['cajaResumen'] });
+
+      if (loan) {
+        exportDebtFreeCertificatePDF(loan, borrower, lender);
+      }
+    },
+    onError: (err: any) => {
+      addToast(err?.response?.data?.message || 'Error al procesar la liquidación anticipada', 'error');
     }
   });
 
@@ -271,6 +304,35 @@ export function LoanDetails() {
             >
               <RefreshCcw className="h-4 w-4" />
               <span>Refinanciar</span>
+            </button>
+          )}
+
+          {/* Liquidación Anticipada / Payoff */}
+          {loan.idEstado === LoanStatus.Active && (
+            <button
+              onClick={() => {
+                setPayoffDiscountMora(0);
+                setPayoffPaymentMethod(1);
+                setPayoffNotes('');
+                setIsPayoffModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-3 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg transition-colors border border-emerald-500/30 text-xs font-semibold shadow-sm"
+              title="Liquidación anticipada total con descuento de intereses futuros y libre deuda"
+            >
+              <ShieldCheck className="h-4 w-4 text-emerald-400" />
+              <span>Liquidación / Libre Deuda</span>
+            </button>
+          )}
+
+          {/* Certificado Libre Deuda (si ya está finalizado) */}
+          {loan.idEstado === LoanStatus.Finished && (
+            <button
+              onClick={() => exportDebtFreeCertificatePDF(loan, borrower, lender)}
+              className="flex items-center gap-1.5 px-3 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg transition-colors border border-emerald-500/30 text-xs font-semibold shadow-sm"
+              title="Descargar Certificado Oficial de Libre Deuda"
+            >
+              <ShieldCheck className="h-4 w-4 text-emerald-400" />
+              <span>Certificado Libre Deuda</span>
             </button>
           )}
 
@@ -681,6 +743,152 @@ export function LoanDetails() {
                     </button>
                   </div>
                 </form>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Liquidación Anticipada / Payoff & Libre Deuda */}
+      {isPayoffModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-surface border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-border pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20">
+                  <ShieldCheck className="h-6 w-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-main">Liquidación Total / Libre Deuda</h2>
+                  <p className="text-xs text-muted">Cancelación anticipada con quita de intereses no devengados</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsPayoffModalOpen(false)}
+                className="p-1 hover:bg-surfaceHighlight rounded-lg text-muted hover:text-main"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {isLoadingPayoff ? (
+              <div className="py-12 flex flex-col items-center justify-center space-y-3">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500"></div>
+                <p className="text-xs text-muted">Calculando quita de intereses futuros...</p>
+              </div>
+            ) : payoffPreview ? (
+              <div className="space-y-4">
+                {/* Information Card */}
+                <div className="bg-surfaceHighlight border border-border rounded-xl p-4 space-y-2.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-muted">Cuotas Pendientes:</span>
+                    <span className="text-main font-bold">{payoffPreview.cuotasPendientes} de {payoffPreview.cuotasTotales} cuotas</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted">Saldo Nominal Original:</span>
+                    <span className="text-main line-through font-mono">{formatCurrency(payoffPreview.saldoTotalSinDescuento, loan.moneda)}</span>
+                  </div>
+                  <div className="flex justify-between text-emerald-400 font-semibold">
+                    <span>Bonificación Intereses No Devengados:</span>
+                    <span className="font-mono">- {formatCurrency(payoffPreview.interesesFuturosBonificados, loan.moneda)}</span>
+                  </div>
+                  {payoffPreview.moraAcumulada > 0 && (
+                    <div className="flex justify-between text-red-400 font-semibold">
+                      <span>Recargo por Mora Vencida:</span>
+                      <span className="font-mono">+ {formatCurrency(payoffPreview.moraAcumulada, loan.moneda)}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Quita adicional opcional */}
+                <div>
+                  <label className="block text-xs font-semibold text-muted uppercase mb-1">
+                    Descuento Especial Extra / Quita Mora
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={payoffPreview.totalLiquidacion}
+                    value={payoffDiscountMora}
+                    onChange={(e) => setPayoffDiscountMora(Math.max(0, Number(e.target.value)))}
+                    className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main text-sm focus:outline-none focus:border-emerald-500"
+                    placeholder="0.00"
+                  />
+                </div>
+
+                {/* Medio de Pago */}
+                <div>
+                  <label className="block text-xs font-semibold text-muted uppercase mb-1">
+                    Medio de Cobro
+                  </label>
+                  <select
+                    value={payoffPaymentMethod}
+                    onChange={(e) => setPayoffPaymentMethod(Number(e.target.value))}
+                    className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main text-sm focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value={1}>Efectivo (Caja Física)</option>
+                    <option value={2}>Transferencia Bancaria</option>
+                    <option value={3}>Mercado Pago / Billetera Virtual</option>
+                  </select>
+                </div>
+
+                {/* Observaciones */}
+                <div>
+                  <label className="block text-xs font-semibold text-muted uppercase mb-1">
+                    Observaciones de la Cancelación
+                  </label>
+                  <input
+                    type="text"
+                    value={payoffNotes}
+                    onChange={(e) => setPayoffNotes(e.target.value)}
+                    placeholder="Ej. Cancelación en efectivo por liquidación total acordada"
+                    className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main text-sm focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                {/* Resumen Final */}
+                <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl space-y-1">
+                  <div className="flex justify-between items-center text-xs text-emerald-400 font-medium">
+                    <span>Ahorro Total para el Cliente:</span>
+                    <span className="font-mono font-bold">
+                      {formatCurrency(payoffPreview.ahorroTotal + payoffDiscountMora, loan.moneda)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-sm font-black text-emerald-400 pt-1 border-t border-emerald-500/20">
+                    <span className="text-main">Monto Total a Cancelar:</span>
+                    <span className="text-xl font-mono">
+                      {formatCurrency(Math.max(0, payoffPreview.totalLiquidacion - payoffDiscountMora), loan.moneda)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setIsPayoffModalOpen(false)}
+                    className="px-4 py-2 bg-surfaceHighlight hover:bg-border text-main rounded-lg text-sm font-medium transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={payoffMutation.isPending}
+                    onClick={() => {
+                      payoffMutation.mutate({
+                        idPrestamo: loanId,
+                        montoLiquidacion: Math.max(0, payoffPreview.totalLiquidacion - payoffDiscountMora),
+                        idMedioPago: payoffPaymentMethod,
+                        descuentoQuitaMora: payoffDiscountMora,
+                        observaciones: payoffNotes
+                      });
+                    }}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-bold transition-colors shadow-lg shadow-emerald-600/20 flex items-center space-x-1.5 disabled:opacity-50"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>{payoffMutation.isPending ? 'Liquidando...' : 'Confirmar Liquidación y Emitir Certificado'}</span>
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>

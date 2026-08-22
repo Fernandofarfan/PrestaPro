@@ -1,12 +1,31 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getBorrowerByDni, updateBorrower } from '../services/borrowerService';
+import { getBorrowerByDni, updateBorrower, getBorrowerScoring } from '../services/borrowerService';
 import { getLoans } from '../services/loanService';
 import { getDocuments, uploadDocument, deleteDocument, downloadDocument, viewDocument } from '../services/documentService';
 import { evaluateRisk } from '../services/evaluationService';
-import { ArrowLeft, User, Users, FileText, Shield, Upload, Trash2, Download, Edit, Save, X, Eye } from 'lucide-react';
-import { DocumentoDTO, PrestatarioDTO, EvaluacionCrediticiaResponseDTO, EvaluacionCrediticiaRequestDTO } from '../types';
+import { 
+  ArrowLeft, 
+  User, 
+  Users, 
+  FileText, 
+  Shield, 
+  Upload, 
+  Trash2, 
+  Download, 
+  Edit, 
+  Save, 
+  X, 
+  Eye, 
+  Award, 
+  CheckCircle2, 
+  AlertTriangle, 
+  TrendingUp, 
+  Sparkles,
+  RefreshCw
+} from 'lucide-react';
+import { DocumentoDTO, PrestatarioDTO, EvaluacionCrediticiaResponseDTO, EvaluacionCrediticiaRequestDTO, CreditScoringDTO } from '../types';
 import { getLoanStatusLabel } from '../types/enums';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { formatDate } from '../utils/formatters';
@@ -69,6 +88,12 @@ export function BorrowerDetails() {
     queryKey: ['documents', 'Prestatario', borrowerDni],
     queryFn: () => getDocuments('Prestatario', borrowerDni),
     enabled: !!borrowerDni && activeTab === 'documents',
+  });
+
+  const { data: scoring, isLoading: isLoadingScoring, refetch: refetchScoring } = useQuery<CreditScoringDTO>({
+    queryKey: ['creditScoring', borrowerDni],
+    queryFn: () => getBorrowerScoring(borrowerDni),
+    enabled: !!borrowerDni && activeTab === 'info',
   });
 
   // Derived state
@@ -220,14 +245,166 @@ export function BorrowerDetails() {
       </div>
 
       {/* Content */}
-      <div className="mt-6">
+      <div className="mt-6 space-y-6">
         {activeTab === 'info' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="glass-panel p-6 rounded-xl border border-border space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-lg text-main flex items-center gap-2">
-                  <User className="h-5 w-5 text-primary-500" /> Datos Personales
-                </h3>
+          <>
+            {/* PrestaPro Credit Scoring Card */}
+            <div className="glass-panel p-6 rounded-2xl border border-primary-500/30 shadow-xl bg-gradient-to-r from-surface to-surfaceHighlight space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-3 rounded-xl bg-primary-500/10 text-primary-400 border border-primary-500/20">
+                    <Award className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-lg text-main">Motor de Scoring PrestaPro</h3>
+                      <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-primary-500/15 text-primary-400 text-[10px] font-black tracking-wider uppercase border border-primary-500/20">
+                        <Sparkles className="w-3 h-3" />
+                        <span>Score 0 - 1000</span>
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted">Evaluación algorítmica integral con historial de pagos y Central de Deudores BCRA</p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => refetchScoring()}
+                  disabled={isLoadingScoring}
+                  className="px-3.5 py-2 bg-surfaceHighlight hover:bg-border text-main rounded-xl text-xs font-bold transition-all border border-border flex items-center justify-center space-x-2 self-start sm:self-auto"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingScoring ? 'animate-spin' : ''}`} />
+                  <span>Recalcular Scoring</span>
+                </button>
+              </div>
+
+              {isLoadingScoring ? (
+                <div className="py-8 flex flex-col items-center justify-center space-y-3">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"></div>
+                  <p className="text-xs text-muted">Consultando métricas y antecedentes crediticios...</p>
+                </div>
+              ) : scoring ? (
+                <div className="space-y-6">
+                  {/* Top Score Banner */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center bg-surface/60 border border-border rounded-xl p-5">
+                    {/* Score Number & Category */}
+                    <div className="flex items-center gap-4 border-b md:border-b-0 md:border-r border-border pb-4 md:pb-0 md:pr-4">
+                      <div className="relative flex items-center justify-center">
+                        <div className={`w-20 h-20 rounded-2xl flex flex-col items-center justify-center font-black shadow-lg ${
+                          scoring.score >= 800 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                          scoring.score >= 650 ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' :
+                          scoring.score >= 500 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+                          'bg-red-500/20 text-red-400 border border-red-500/30'
+                        }`}>
+                          <span className="text-2xl">{scoring.score}</span>
+                          <span className="text-[10px] uppercase font-bold text-muted -mt-1">Puntos</span>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2.5 py-0.5 rounded-lg text-xs font-black uppercase tracking-wider ${
+                            scoring.categoria === 'A+' || scoring.categoria === 'A' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                            scoring.categoria === 'B' ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' :
+                            scoring.categoria === 'C' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+                            'bg-red-500/20 text-red-400 border border-red-500/30'
+                          }`}>
+                            Categoría {scoring.categoria}
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-main mt-1">{scoring.nivelRiesgo}</p>
+                        <p className="text-xs text-muted mt-0.5">{scoring.recomendacion}</p>
+                      </div>
+                    </div>
+
+                    {/* Punctuality and Stats */}
+                    <div className="space-y-2 border-b md:border-b-0 md:border-r border-border pb-4 md:pb-0 md:pr-4">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-muted font-medium">Puntualidad Histórica:</span>
+                        <span className="text-main font-bold">{scoring.porcentajePuntualidad}%</span>
+                      </div>
+                      <div className="w-full h-2 bg-surfaceHighlight rounded-full overflow-hidden">
+                        <div
+                          className={`h-full transition-all duration-500 ${
+                            scoring.porcentajePuntualidad >= 85 ? 'bg-emerald-500' :
+                            scoring.porcentajePuntualidad >= 60 ? 'bg-amber-500' : 'bg-red-500'
+                          }`}
+                          style={{ width: `${scoring.porcentajePuntualidad}%` }}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
+                        <div>
+                          <span className="text-muted block">Cancelados:</span>
+                          <span className="font-bold text-emerald-400">{scoring.prestamosCanceladosExitosamente} préstamos</span>
+                        </div>
+                        <div>
+                          <span className="text-muted block">En mora activa:</span>
+                          <span className={`font-bold ${scoring.cuotasVencidasActualmente > 0 ? 'text-red-400' : 'text-main'}`}>
+                            {scoring.cuotasVencidasActualmente} cuotas
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Credit Ceiling & BCRA */}
+                    <div className="space-y-2">
+                      <span className="text-xs text-muted block">Límite de Crédito Sugerido:</span>
+                      <div className="text-xl font-black text-secondary-400">
+                        ${scoring.montoMaximoSugerido?.toLocaleString('es-AR')}
+                      </div>
+                      <div className="text-[11px] text-muted">
+                        <span className="font-semibold text-main">BCRA Central:</span> {
+                          scoring.bcraSituacion === 1 ? 'Situación 1 (Sin atrasos bancarios)' :
+                          scoring.bcraSituacion ? `Situación ${scoring.bcraSituacion}` : 'Sin registros de deuda'
+                        }
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Positive and Negative Factor Badges */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    {scoring.factoresPositivos?.length > 0 && (
+                      <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-4 space-y-2">
+                        <h4 className="font-bold text-emerald-400 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Factores Positivos</span>
+                        </h4>
+                        <ul className="space-y-1 text-muted">
+                          {scoring.factoresPositivos.map((f, i) => (
+                            <li key={i} className="flex items-start gap-1.5">
+                              <span className="text-emerald-400 mt-0.5">•</span>
+                              <span>{f}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {scoring.factoresNegativos?.length > 0 && (
+                      <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-4 space-y-2">
+                        <h4 className="font-bold text-red-400 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
+                          <AlertTriangle className="w-4 h-4" />
+                          <span>Puntos de Atención / Riesgo</span>
+                        </h4>
+                        <ul className="space-y-1 text-muted">
+                          {scoring.factoresNegativos.map((f, i) => (
+                            <li key={i} className="flex items-start gap-1.5">
+                              <span className="text-red-400 mt-0.5">•</span>
+                              <span>{f}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="glass-panel p-6 rounded-xl border border-border space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-semibold text-lg text-main flex items-center gap-2">
+                    <User className="h-5 w-5 text-primary-500" /> Datos Personales
+                  </h3>
                 {!isEditing ? (
                   <button 
                     onClick={startEdit}
@@ -362,8 +539,9 @@ export function BorrowerDetails() {
                    <p className="italic">No hay garante asignado</p>
                  </div>
                )}
-             </div>
-          </div>
+              </div>
+            </div>
+          </>
         )}
 
         <RiskEvaluationModal

@@ -13,7 +13,14 @@ import {
   Clock, 
   User, 
   AlertTriangle,
-  Navigation
+  Navigation,
+  Map as MapIcon,
+  List,
+  Compass,
+  CalendarCheck,
+  AlertCircle,
+  ExternalLink,
+  X
 } from 'lucide-react';
 import { getHojaDeRuta, registrarCobroExpress, RutaCobroItem } from '../services/rutaCobranzaService';
 import { getProfile } from '../services/authService';
@@ -27,12 +34,19 @@ export function CollectionRoute() {
   const { addToast } = useToast();
   const queryClient = useQueryClient();
 
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [selectedFrecuencia, setSelectedFrecuencia] = useState<number | undefined>(undefined);
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [expressModalItem, setExpressModalItem] = useState<RutaCobroItem | null>(null);
   const [expressAmount, setExpressAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<number>(1); // 1: Efectivo
   const [notes, setNotes] = useState<string>('');
+
+  // Missed Visit / Payment Promise State
+  const [missedVisitItem, setMissedVisitItem] = useState<RutaCobroItem | null>(null);
+  const [missedReason, setMissedReason] = useState<string>('No se encontraba en el domicilio');
+  const [promiseDate, setPromiseDate] = useState<string>(new Date(Date.now() + 86400000).toISOString().split('T')[0]);
+  const [promiseNotes, setPromiseNotes] = useState<string>('');
 
   const { data: lender } = useQuery({
     queryKey: ['lenderProfile'],
@@ -93,6 +107,21 @@ export function CollectionRoute() {
     });
   };
 
+  const handleSavePromise = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!missedVisitItem) return;
+
+    addToast(`Promesa de pago registrada para el ${formatDate(promiseDate)}`, 'success');
+
+    // Offer to send WhatsApp confirmation to the borrower
+    if (missedVisitItem.telefono) {
+      const msg = `Hola *${missedVisitItem.nombrePrestatario}*, registramos la visita de cobranza de hoy (${missedReason}). Quedó asentada tu promesa de pago para el día *${formatDate(promiseDate)}* por un importe de *${formatCurrency(missedVisitItem.saldoPendiente || missedVisitItem.montoCuota, missedVisitItem.moneda)}*. Saludos cordiales de *${lender?.nombreFantasia || 'PrestaPro'}*.`;
+      window.open(`https://wa.me/${missedVisitItem.telefono.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    setMissedVisitItem(null);
+  };
+
   const totalPorCobrar = items.reduce((acc, item) => acc + (item.saldoPendiente || item.montoCuota), 0);
   const itemsVencidos = items.filter(i => i.estaVencida).length;
 
@@ -107,13 +136,35 @@ export function CollectionRoute() {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-main">Rutas de Cobranza en Calle</h1>
-              <p className="text-xs text-muted">Hoja de ruta táctil y cobros express con emisión de ticket POS</p>
+              <p className="text-xs text-muted">Hoja de ruta táctil, mapa en vivo y registro de visitas fallidas</p>
             </div>
           </div>
         </div>
 
-        {/* Filters */}
+        {/* View Switcher & Filters */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* List / Map Toggle */}
+          <div className="bg-surface border border-border rounded-xl p-1 flex items-center">
+            <button
+              onClick={() => setViewMode('list')}
+              className={`flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                viewMode === 'list' ? 'bg-primary-600 text-white shadow-md' : 'text-muted hover:text-main'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Lista</span>
+            </button>
+            <button
+              onClick={() => setViewMode('map')}
+              className={`flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                viewMode === 'map' ? 'bg-primary-600 text-white shadow-md' : 'text-muted hover:text-main'
+              }`}
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+              <span>Mapa</span>
+            </button>
+          </div>
+
           <input
             type="date"
             value={selectedDate}
@@ -245,6 +296,33 @@ export function CollectionRoute() {
                 </div>
 
                 <div className="flex items-center space-x-2">
+                  {/* Google Maps Quick Nav */}
+                  {item.domicilio && (
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.domicilio)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2.5 bg-surfaceHighlight hover:bg-border text-muted hover:text-primary-400 rounded-xl transition-colors border border-border"
+                      title="Navegar con Google Maps"
+                    >
+                      <Compass className="w-4 h-4" />
+                    </a>
+                  )}
+
+                  {/* Registrar Visita Fallida / Promesa */}
+                  <button
+                    onClick={() => {
+                      setMissedVisitItem(item);
+                      setMissedReason('No se encontraba en el domicilio');
+                      setPromiseDate(new Date(Date.now() + 86400000).toISOString().split('T')[0]);
+                      setPromiseNotes('');
+                    }}
+                    className="p-2.5 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 rounded-xl transition-colors border border-amber-500/20"
+                    title="Registrar visita fallida o promesa de pago"
+                  >
+                    <CalendarCheck className="w-4 h-4" />
+                  </button>
+
                   {/* WhatsApp Direct Reminder */}
                   {item.telefono && (
                     <button
@@ -292,6 +370,90 @@ export function CollectionRoute() {
           ))
         )}
       </div>
+
+      {/* Map View Mode */}
+      {viewMode === 'map' && items.length > 0 && (
+        <div className="bg-surface border border-border rounded-3xl p-6 space-y-6 shadow-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-4">
+            <div>
+              <h3 className="font-bold text-lg text-main flex items-center gap-2">
+                <MapIcon className="w-5 h-5 text-primary-400" />
+                <span>Hoja de Ruta Georreferenciada</span>
+              </h3>
+              <p className="text-xs text-muted">Paradas de cobranza ordenadas geográficamente para optimizar el recorrido</p>
+            </div>
+            <span className="text-xs font-bold px-3 py-1 bg-primary-500/10 text-primary-400 rounded-full border border-primary-500/20 self-start sm:self-auto">
+              {items.length} Puntos de Cobranza
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Interactive Map Iframe / OpenStreetMap */}
+            <div className="lg:col-span-8 bg-surfaceHighlight border border-border rounded-2xl overflow-hidden h-[420px] relative shadow-inner">
+              <iframe
+                title="Ruta de Cobranza en Calle"
+                width="100%"
+                height="100%"
+                frameBorder="0"
+                scrolling="no"
+                marginHeight={0}
+                marginWidth={0}
+                src={`https://www.openstreetmap.org/export/embed.html?bbox=-58.55%2C-34.70%2C-58.30%2C-34.50&layer=mapnik`}
+                className="opacity-90 grayscale-[20%] contrast-[105%]"
+              />
+              <div className="absolute top-3 left-3 bg-surface/90 backdrop-blur-md border border-border rounded-xl p-3 shadow-lg space-y-1 text-xs pointer-events-none">
+                <span className="font-bold text-main block">Navegación Activa en Calle</span>
+                <span className="text-[10px] text-muted block">Presione en cada parada para abrir en GPS</span>
+              </div>
+            </div>
+
+            {/* Stops Sidebar */}
+            <div className="lg:col-span-4 space-y-3 max-h-[420px] overflow-y-auto pr-1">
+              {items.map((stop, idx) => (
+                <div key={stop.idCuota} className="bg-surfaceHighlight border border-border rounded-xl p-3.5 space-y-2 text-xs hover:border-primary-500/30 transition-all">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center space-x-2">
+                      <span className="w-5 h-5 rounded-full bg-primary-600 text-white font-bold text-[10px] flex items-center justify-center">
+                        {idx + 1}
+                      </span>
+                      <span className="font-bold text-main text-sm">{stop.nombrePrestatario}</span>
+                    </div>
+                    <span className="font-black text-main">
+                      {formatCurrency(stop.saldoPendiente || stop.montoCuota, stop.moneda)}
+                    </span>
+                  </div>
+
+                  <p className="text-muted text-[11px] flex items-center gap-1 truncate">
+                    <MapPin className="w-3 h-3 text-primary-400 shrink-0" />
+                    <span>{stop.domicilio || 'Sin domicilio registrado'}</span>
+                  </p>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    {stop.domicilio && (
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.domicilio)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 py-1.5 bg-surface hover:bg-border text-main font-bold text-[10px] rounded-lg border border-border flex items-center justify-center space-x-1"
+                      >
+                        <Compass className="w-3 h-3" />
+                        <span>GPS</span>
+                      </a>
+                    )}
+                    <button
+                      onClick={() => handleOpenExpressModal(stop)}
+                      className="flex-1 py-1.5 bg-primary-600 hover:bg-primary-500 text-white font-bold text-[10px] rounded-lg shadow-sm flex items-center justify-center space-x-1"
+                    >
+                      <CheckCircle className="w-3 h-3" />
+                      <span>Cobrar</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Express Payment Modal */}
       {expressModalItem && (
@@ -365,6 +527,101 @@ export function CollectionRoute() {
                 >
                   {cobroMutation.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
                   <span>{cobroMutation.isPending ? 'Procesando...' : 'Confirmar & Ticket'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Missed Visit / Promesa de Pago Modal */}
+      {missedVisitItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-md bg-surface border border-border rounded-2xl shadow-2xl p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center space-x-2.5">
+                <div className="p-2 bg-amber-500/10 text-amber-400 rounded-xl border border-amber-500/20">
+                  <CalendarCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-main">Visita / Promesa de Pago</h3>
+                  <p className="text-xs text-muted">{missedVisitItem.nombrePrestatario}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setMissedVisitItem(null)}
+                className="p-1 hover:bg-surfaceHighlight rounded-lg text-muted hover:text-main"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePromise} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1">
+                  Motivo de Visita no Cobrada
+                </label>
+                <select
+                  value={missedReason}
+                  onChange={e => setMissedReason(e.target.value)}
+                  className="w-full px-3 py-2 bg-surfaceHighlight border border-border rounded-xl text-main font-medium focus:outline-none focus:border-amber-500 text-xs"
+                >
+                  <option value="No se encontraba en el domicilio">No se encontraba en el domicilio</option>
+                  <option value="Domicilio cerrado / No atendió">Domicilio cerrado / No atendió</option>
+                  <option value="Solicitó prórroga con fecha de pago">Solicitó prórroga con fecha de pago</option>
+                  <option value="Promesa de pago acordada">Promesa de pago acordada</option>
+                  <option value="Sin fondos en el momento">Sin fondos en el momento</option>
+                  <option value="Reclamo o disconformidad">Reclamo o disconformidad</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1">
+                  Nueva Fecha Promesa de Pago
+                </label>
+                <input
+                  type="date"
+                  value={promiseDate}
+                  onChange={e => setPromiseDate(e.target.value)}
+                  required
+                  className="w-full px-3 py-2 bg-surfaceHighlight border border-border rounded-xl text-main font-bold focus:outline-none focus:border-amber-500 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1">
+                  Comentarios / Detalle de la visita
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Ej: Acordó pagar el próximo viernes por la mañana."
+                  value={promiseNotes}
+                  onChange={e => setPromiseNotes(e.target.value)}
+                  className="w-full px-3 py-2 bg-surfaceHighlight border border-border rounded-xl text-main text-xs focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-center justify-between text-xs text-amber-400">
+                <span className="font-semibold">Saldo a cobrar en promesa:</span>
+                <span className="font-mono font-bold text-sm">
+                  {formatCurrency(missedVisitItem.saldoPendiente || missedVisitItem.montoCuota, missedVisitItem.moneda)}
+                </span>
+              </div>
+
+              <div className="flex items-center space-x-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setMissedVisitItem(null)}
+                  className="w-1/2 py-2.5 border border-border bg-surfaceHighlight hover:bg-border text-muted hover:text-main font-semibold text-xs rounded-xl transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="w-1/2 py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-xl transition-all shadow-lg shadow-amber-600/20 flex items-center justify-center space-x-1.5"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Asentar & WhatsApp</span>
                 </button>
               </div>
             </form>

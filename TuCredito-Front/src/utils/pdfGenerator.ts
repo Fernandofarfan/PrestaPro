@@ -423,8 +423,33 @@ export const exportOfficialPaymentReceiptPDF = (
   doc.setTextColor(100);
   doc.text(`Estado de la transacción: ${payment.estado.toUpperCase()}`, pageWidth / 2, amountY + 26, { align: 'center' });
 
-  // Stamp & Sign
-  const stampY = amountY + 40;
+  // Stamp & Sign & QR Code Verification Box
+  const stampY = amountY + 38;
+
+  // QR Verification Code Box (Left)
+  const verifyUrl = `${window.location.origin}/verify/${payment.idPago}`;
+  const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=100x100&margin=0&data=${encodeURIComponent(verifyUrl)}`;
+
+  try {
+    doc.addImage(qrImgUrl, 'PNG', 12, stampY, 20, 20);
+  } catch (e) {
+    // fallback if offline
+    doc.setDrawColor(200);
+    doc.rect(12, stampY, 20, 20);
+    doc.setFontSize(6);
+    doc.text('QR VERIF', 22, stampY + 11, { align: 'center' });
+  }
+
+  doc.setTextColor(100);
+  doc.setFontSize(7);
+  doc.setFont("helvetica", "normal");
+  doc.text('Escanee el código QR para', 35, stampY + 8);
+  doc.text('verificar la autenticidad en vivo', 35, stampY + 12);
+  doc.setTextColor(124, 58, 237);
+  doc.setFont("helvetica", "bold");
+  doc.text(`ID: #${payment.idPago}`, 35, stampY + 17);
+
+  // Verification Stamp (Right)
   doc.setDrawColor(124, 58, 237);
   doc.setLineWidth(0.8);
   doc.roundedRect(pageWidth - 55, stampY, 42, 22, 2, 2);
@@ -445,8 +470,146 @@ export const exportOfficialPaymentReceiptPDF = (
   doc.save(`Recibo_Pago_${receiptNumber}_${clientDni || ''}.pdf`);
 };
 
+// ========================================================
+// 5. CERTIFICADO OFICIAL DE LIBRE DEUDA Y CANCELACIÓN TOTAL
+// ========================================================
+export const exportDebtFreeCertificatePDF = (
+  loan: PrestamoDTO,
+  borrower?: PrestatarioDTO,
+  lenderInfo?: Prestamista
+) => {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.width;
+  const pageHeight = doc.internal.pageSize.height;
+  const margin = 20;
+  const contentWidth = pageWidth - (margin * 2);
+
+  const lenderName = lenderInfo?.nombreFantasia || `${lenderInfo?.nombre || ''} ${lenderInfo?.apellido || ''}`.trim() || 'PrestaPro Entidad Financiera';
+  const lenderCuit = lenderInfo?.cuit ? `CUIT: ${lenderInfo.cuit}` : 'CUIT: 30-XXXXXXXX-X';
+  const lenderAddress = lenderInfo?.direccion || 'Domicilio Legal';
+  const borrowerName = borrower ? `${borrower.nombre} ${borrower.apellido}` : loan.nombrePrestatario;
+  const borrowerDni = borrower?.dni || loan.dniPrestatario;
+  const certificateNumber = `CLD-${loan.idPrestamo?.toString().padStart(6, '0')}-${new Date().getFullYear()}`;
+
+  // Formal Frame Borders
+  doc.setDrawColor(124, 58, 237);
+  doc.setLineWidth(1.2);
+  doc.rect(10, 10, pageWidth - 20, pageHeight - 20);
+  doc.setLineWidth(0.4);
+  doc.setDrawColor(203, 213, 225);
+  doc.rect(13, 13, pageWidth - 26, pageHeight - 26);
+
+  // Top Header Banner
+  doc.setFillColor(124, 58, 237);
+  doc.rect(14, 14, pageWidth - 28, 30, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(18);
+  doc.setFont("helvetica", "bold");
+  doc.text('CERTIFICADO DE LIBRE DEUDA', pageWidth / 2, 28, { align: 'center' });
+  doc.setFontSize(10);
+  doc.setFont("helvetica", "normal");
+  doc.text('CONSTANCIA FORMAL DE CANCELACIÓN TOTAL DE OBLIGACIONES', pageWidth / 2, 36, { align: 'center' });
+
+  // Certificate Meta
+  let y = 56;
+  doc.setTextColor(71, 85, 105);
+  doc.setFontSize(9);
+  doc.text(`Certificado N°: ${certificateNumber}`, margin, y);
+  doc.text(`Fecha de Emisión: ${new Date().toLocaleDateString('es-AR')}`, pageWidth - margin, y, { align: 'right' });
+
+  doc.setDrawColor(226, 232, 240);
+  doc.line(margin, y + 4, pageWidth - margin, y + 4);
+
+  // Certificate Body Statement
+  y += 18;
+  doc.setTextColor(30, 41, 59);
+  doc.setFontSize(11);
+  doc.setFont("helvetica", "normal");
+
+  const statement1 = `Por medio de la presente, la entidad acreedora ${lenderName.toUpperCase()}, con ${lenderCuit}, con domicilio legal en ${lenderAddress}, CERTIFICA que:`;
+  const splitS1 = doc.splitTextToSize(statement1, contentWidth);
+  doc.text(splitS1, margin, y);
+  y += splitS1.length * 6 + 6;
+
+  // Borrower Card Box
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(margin, y, contentWidth, 32, 2, 2, 'FD');
+
+  doc.setFontSize(10);
+  doc.setFont("helvetica", "bold");
+  doc.text('DATOS DEL TITULAR Y DE LA OPERACIÓN:', margin + 6, y + 8);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.text(`Titular: ${borrowerName}`, margin + 6, y + 16);
+  doc.text(`Documento (DNI): ${borrowerDni}`, margin + 6, y + 23);
+  doc.text(`Operación de Crédito: #${loan.idPrestamo || '---'}`, margin + (contentWidth / 2), y + 16);
+  doc.text(`Monto Original Mutuado: ${formatCurrency(loan.montoOtorgado, loan.moneda)}`, margin + (contentWidth / 2), y + 23);
+
+  y += 44;
+
+  const statement2 = `Ha CANCELADO Y LIQUIDADO ÍNTEGRAMENTE en dinero en efectivo y/o fondos bancarios la totalidad del capital, intereses compensatorios, recargos y demás conceptos derivados de la citada operación de crédito.`;
+  const splitS2 = doc.splitTextToSize(statement2, contentWidth);
+  doc.text(splitS2, margin, y);
+  y += splitS2.length * 6 + 6;
+
+  const statement3 = `En consecuencia, no registra saldo deudor pendiente alguno a la fecha por la mencionada operación crediticia, quedando expresamente liberado(a) tanto el titular como su garante fiduciario de toda obligación pecuniaria o cambiaria emergente del respectivo contrato y pagaré.`;
+  const splitS3 = doc.splitTextToSize(statement3, contentWidth);
+  doc.text(splitS3, margin, y);
+  y += splitS3.length * 6 + 15;
+
+  // QR Code & Verification Block
+  doc.setFillColor(241, 245, 249);
+  doc.roundedRect(margin, y, contentWidth, 28, 2, 2, 'F');
+
+  const verifyUrl = `${window.location.origin}/portal`;
+  const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=100x100&margin=0&data=${encodeURIComponent(verifyUrl)}`;
+
+  try {
+    doc.addImage(qrImgUrl, 'PNG', margin + 4, y + 3, 22, 22);
+  } catch (e) {
+    // fallback
+  }
+
+  doc.setTextColor(30, 41, 59);
+  doc.setFontSize(9.5);
+  doc.setFont("helvetica", "bold");
+  doc.text('VALIDACIÓN DIGITAL Y REGISTRO CENTRAL', margin + 30, y + 10);
+  doc.setFontSize(8);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(100);
+  doc.text('Este documento cuenta con certificación y asiento contable en el sistema de gestión PrestaPro.', margin + 30, y + 16);
+  doc.text(`Estado del Crédito: 100% SALDADO Y FINALIZADO | Folio: ${certificateNumber}`, margin + 30, y + 21);
+
+  // Signatures Section
+  y = pageHeight - 65;
+  const sigWidth = 60;
+  const sigX = (pageWidth / 2) - (sigWidth / 2);
+
+  doc.setDrawColor(124, 58, 237);
+  doc.line(sigX, y, sigX + sigWidth, y);
+
+  doc.setTextColor(30, 41, 59);
+  doc.setFontSize(9);
+  doc.setFont("helvetica", "bold");
+  doc.text('POR LA ENTIDAD ACREEDORA', pageWidth / 2, y + 6, { align: 'center' });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.text(lenderName, pageWidth / 2, y + 11, { align: 'center' });
+  doc.text('Firma y Sello Autorizado', pageWidth / 2, y + 16, { align: 'center' });
+
+  // Footer Disclaimer
+  doc.setFontSize(7.5);
+  doc.setTextColor(148, 163, 184);
+  doc.text('Se expide el presente certificado a pedido de la parte interesada en la fecha arriba indicada.', pageWidth / 2, pageHeight - 14, { align: 'center' });
+
+  doc.save(`Libre_Deuda_${loan.idPrestamo}_${borrowerDni}.pdf`);
+};
+
 // ==========================================
-// 4. GENERADOR DE MENSAJE Y LINK DE WHATSAPP
+// 6. GENERADOR DE MENSAJE Y LINK DE WHATSAPP
 // ==========================================
 export const generateWhatsAppPaymentLink = (
   phoneNumber: string,

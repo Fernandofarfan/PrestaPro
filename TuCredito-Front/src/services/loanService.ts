@@ -65,3 +65,13 @@ export const refinanciarLoan = async (dto: any): Promise<PrestamoDTO> => {
   return response.data;
 };
 
+export const getPayoffPreview = async (id: number) => {
+  const response = await api.get(`/loans/${id}/payoff-preview`);
+  return response.data;
+};
+
+export const executePayoff = async (id: number, data: any): Promise<{ message: string }> => {
+  const response = await api.post<{ message: string }>(`/loans/${id}/payoff`, data);
+  return response.data;
+};
+

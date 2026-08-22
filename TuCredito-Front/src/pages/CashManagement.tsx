@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getResumenCaja, getMovimientosCaja, crearMovimientoCaja, eliminarMovimientoCaja } from '../services/cajaService';
+import { getResumenCaja, getMovimientosCaja, crearMovimientoCaja, eliminarMovimientoCaja, transferirCajas } from '../services/cajaService';
 import { 
   Wallet, 
   ArrowUpRight, 
@@ -17,14 +17,18 @@ import {
   CreditCard,
   RefreshCw,
   Search,
-  Filter
+  Filter,
+  ArrowLeftRight,
+  Layers,
+  Smartphone,
+  X
 } from 'lucide-react';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { exportToPDF } from '../utils/pdfGenerator';
 import { exportToExcel } from '../utils/excelGenerator';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 import { useToast } from '../context/ToastContext';
-import { NuevoMovimientoCajaDTO } from '../types';
+import { NuevoMovimientoCajaDTO, TransferenciaCajasDTO } from '../types';
 
 export function CashManagement() {
   const queryClient = useQueryClient();
@@ -34,6 +38,7 @@ export function CashManagement() {
   const [filterTipo, setFilterTipo] = useState<string>('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isArqueoOpen, setIsArqueoOpen] = useState(false);
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean; id?: number }>({ isOpen: false });
 
   // Form State
@@ -42,6 +47,14 @@ export function CashManagement() {
     concepto: '',
     monto: 0,
     medioPago: 'Efectivo',
+    observaciones: ''
+  });
+
+  // Transfer State
+  const [transferData, setTransferData] = useState<TransferenciaCajasDTO>({
+    cuentaOrigen: 'Efectivo',
+    cuentaDestino: 'Banco',
+    monto: 0,
     observaciones: ''
   });
 
@@ -71,6 +84,20 @@ export function CashManagement() {
     },
     onError: (err: any) => {
       addToast(err?.response?.data?.message || 'Error al registrar el movimiento', 'error');
+    }
+  });
+
+  const transferMutation = useMutation({
+    mutationFn: transferirCajas,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['resumenCaja'] });
+      queryClient.invalidateQueries({ queryKey: ['movimientosCaja'] });
+      addToast('Transferencia interna entre cuentas realizada exitosamente', 'success');
+      setIsTransferModalOpen(false);
+      setTransferData({ cuentaOrigen: 'Efectivo', cuentaDestino: 'Banco', monto: 0, observaciones: '' });
+    },
+    onError: (err: any) => {
+      addToast(err?.response?.data?.message || 'Error al realizar la transferencia entre cuentas', 'error');
     }
   });
 
@@ -145,6 +172,14 @@ export function CashManagement() {
             <span>Actualizar</span>
           </button>
           <button
+            onClick={() => setIsTransferModalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-lg transition-colors text-sm font-medium"
+            title="Transferir fondos entre Efectivo, Bancos y Billeteras"
+          >
+            <ArrowLeftRight className="h-4 w-4" />
+            <span>Transferencia Interna</span>
+          </button>
+          <button
             onClick={() => setIsArqueoOpen(true)}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-lg transition-colors text-sm font-medium"
           >
@@ -161,73 +196,77 @@ export function CashManagement() {
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* Multi-Account Breakdown Banner */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
+        {/* Total Consolidado */}
+        <div className="bg-gradient-to-br from-surface to-surfaceHighlight border border-primary-500/30 rounded-2xl p-5 shadow-lg">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-muted">Saldo Total Disponible</span>
-            <div className="p-2.5 bg-primary-500/10 text-primary-400 rounded-lg">
-              <DollarSign className="h-5 w-5" />
+            <span className="text-xs font-bold text-primary-400 uppercase tracking-wider">Saldo Consolidado</span>
+            <div className="p-2.5 bg-primary-500/10 text-primary-400 rounded-xl">
+              <Layers className="h-5 w-5" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-bold text-main">
+            <span className="text-2xl font-black text-main">
               {isLoadingResumen ? '...' : formatCurrency(resumen?.saldoTotal || 0)}
             </span>
           </div>
-          <div className="mt-2 text-xs text-muted">
-            Flujo consolidado (Efectivo + Cuentas)
+          <div className="mt-2 text-[11px] text-muted">
+            Patrimonio líquido total de tesorería
           </div>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
+        {/* Efectivo en Mano */}
+        <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-muted">Efectivo en Caja</span>
-            <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-lg">
+            <span className="text-xs font-bold text-muted uppercase tracking-wider">Caja Efectivo</span>
+            <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-xl">
               <Wallet className="h-5 w-5" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-bold text-emerald-400">
+            <span className="text-2xl font-black text-emerald-400">
               {isLoadingResumen ? '...' : formatCurrency(resumen?.saldoEfectivo || 0)}
             </span>
           </div>
-          <div className="mt-2 text-xs text-muted">
-            Dinero físico disponible para desembolsos
+          <div className="mt-2 text-[11px] text-muted">
+            Billetes físicos para préstamos de mostrador
           </div>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
+        {/* Cuentas Bancarias */}
+        <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-muted">Ingresos de Hoy</span>
-            <div className="p-2.5 bg-blue-500/10 text-blue-400 rounded-lg">
-              <ArrowDownLeft className="h-5 w-5" />
+            <span className="text-xs font-bold text-muted uppercase tracking-wider">Cuentas Bancarias</span>
+            <div className="p-2.5 bg-blue-500/10 text-blue-400 rounded-xl">
+              <Building2 className="h-5 w-5" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-bold text-blue-400">
-              {isLoadingResumen ? '...' : formatCurrency(resumen?.ingresosDelDia || 0)}
+            <span className="text-2xl font-black text-blue-400">
+              {isLoadingResumen ? '...' : formatCurrency(resumen?.saldoBancos || 0)}
             </span>
           </div>
-          <div className="mt-2 text-xs text-muted">
-            Cobranzas: {isLoadingResumen ? '...' : formatCurrency(resumen?.cobranzasMonto || 0)}
+          <div className="mt-2 text-[11px] text-muted">
+            Fondos bancarios (Caja de Ahorro / Cta Cte)
           </div>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
+        {/* Billeteras Virtuales */}
+        <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-muted">Egresos de Hoy</span>
-            <div className="p-2.5 bg-rose-500/10 text-rose-400 rounded-lg">
-              <ArrowUpRight className="h-5 w-5" />
+            <span className="text-xs font-bold text-muted uppercase tracking-wider">Billeteras Virtuales</span>
+            <div className="p-2.5 bg-purple-500/10 text-purple-400 rounded-xl">
+              <Smartphone className="h-5 w-5" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-bold text-rose-400">
-              {isLoadingResumen ? '...' : formatCurrency(resumen?.egresosDelDia || 0)}
+            <span className="text-2xl font-black text-purple-400">
+              {isLoadingResumen ? '...' : formatCurrency(resumen?.saldoBilleteras || 0)}
             </span>
           </div>
-          <div className="mt-2 text-xs text-muted">
-            Préstamos otorgados: {isLoadingResumen ? '...' : formatCurrency(resumen?.prestamosOtorgadosMonto || 0)}
+          <div className="mt-2 text-[11px] text-muted">
+            Mercado Pago, Ualá y cobros QR
           </div>
         </div>
       </div>
@@ -543,6 +582,126 @@ export function CashManagement() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Transferencia Interna entre Cuentas */}
+      {isTransferModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between border-b border-border pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-blue-500/10 text-blue-400 rounded-xl border border-blue-500/20">
+                  <ArrowLeftRight className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-main">Transferencia entre Cuentas</h2>
+                  <p className="text-xs text-muted">Movimiento interno de fondos sin alterar el balance patrimonial</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsTransferModalOpen(false)}
+                className="p-1 hover:bg-surfaceHighlight rounded-lg text-muted hover:text-main"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (transferData.cuentaOrigen === transferData.cuentaDestino) {
+                  addToast('La cuenta origen y destino deben ser distintas', 'error');
+                  return;
+                }
+                if (transferData.monto <= 0) {
+                  addToast('Ingrese un monto válido a transferir', 'error');
+                  return;
+                }
+                transferMutation.mutate(transferData);
+              }}
+              className="space-y-4"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-muted uppercase mb-1">
+                    Cuenta Origen (Sale)
+                  </label>
+                  <select
+                    value={transferData.cuentaOrigen}
+                    onChange={(e) => setTransferData({ ...transferData, cuentaOrigen: e.target.value })}
+                    className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main text-xs font-medium focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="Efectivo">Caja Efectivo</option>
+                    <option value="Banco">Cuenta Bancaria</option>
+                    <option value="Mercado Pago">Billetera Virtual</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-muted uppercase mb-1">
+                    Cuenta Destino (Entra)
+                  </label>
+                  <select
+                    value={transferData.cuentaDestino}
+                    onChange={(e) => setTransferData({ ...transferData, cuentaDestino: e.target.value })}
+                    className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main text-xs font-medium focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="Banco">Cuenta Bancaria</option>
+                    <option value="Efectivo">Caja Efectivo</option>
+                    <option value="Mercado Pago">Billetera Virtual</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-muted uppercase mb-1">
+                  Monto a Transferir ($)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  required
+                  value={transferData.monto || ''}
+                  onChange={(e) => setTransferData({ ...transferData, monto: parseFloat(e.target.value) || 0 })}
+                  placeholder="0.00"
+                  className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main font-mono text-base font-bold focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-muted uppercase mb-1">
+                  Motivo / Observaciones (Opcional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Extracción bancaria para reposición de caja chica"
+                  value={transferData.observaciones || ''}
+                  onChange={(e) => setTransferData({ ...transferData, observaciones: e.target.value })}
+                  className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main text-xs focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsTransferModalOpen(false)}
+                  className="px-4 py-2 bg-surfaceHighlight hover:bg-border text-main rounded-lg text-xs font-medium transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={transferMutation.isPending}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-blue-600/20 flex items-center space-x-1.5 disabled:opacity-50"
+                >
+                  <ArrowLeftRight className="w-4 h-4" />
+                  <span>{transferMutation.isPending ? 'Procesando...' : 'Confirmar Transferencia'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

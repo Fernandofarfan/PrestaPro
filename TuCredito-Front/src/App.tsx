@@ -21,6 +21,8 @@ const Calculator = lazy(() => import('./pages/Calculator').then(m => ({ default:
 const CashManagement = lazy(() => import('./pages/CashManagement').then(m => ({ default: m.CashManagement })));
 const CollectionRoute = lazy(() => import('./pages/CollectionRoute').then(m => ({ default: m.CollectionRoute })));
 const BorrowerPortal = lazy(() => import('./pages/BorrowerPortal').then(m => ({ default: m.BorrowerPortal })));
+const ReceiptVerification = lazy(() => import('./pages/ReceiptVerification').then(m => ({ default: m.ReceiptVerification })));
+const PublicSimulator = lazy(() => import('./pages/PublicSimulator').then(m => ({ default: m.PublicSimulator })));
 const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
 const AuditLogs = lazy(() => import('./pages/AuditLogs').then(m => ({ default: m.AuditLogs })));
 
@@ -44,6 +46,8 @@ function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/portal" element={<Suspense fallback={<PageLoader />}><BorrowerPortal /></Suspense>} />
+      <Route path="/verify/:idPago" element={<Suspense fallback={<PageLoader />}><ReceiptVerification /></Suspense>} />
+      <Route path="/simulador" element={<Suspense fallback={<PageLoader />}><PublicSimulator /></Suspense>} />
       
       <Route path="/" element={
         <ProtectedRoute>

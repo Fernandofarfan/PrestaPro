@@ -26,6 +26,7 @@ const loanSchema = z.object({
   moneda: z.enum(["ARS", "USD"]),
   fechaOtorgamiento: z.string().refine((val) => !isNaN(Date.parse(val)), { message: "Fecha inválida" }),
   fec1erVto: z.string().refine((val) => !isNaN(Date.parse(val)), { message: "Fecha inválida" }),
+  excluirDomingos: z.boolean().optional(),
 });
 
 type LoanFormData = z.infer<typeof loanSchema>;
@@ -49,6 +50,7 @@ export function LoanForm() {
       tasaInteres: 5,
       cantidadCtas: 12,
       moneda: "ARS",
+      excluirDomingos: true,
       fechaOtorgamiento: new Date().toISOString().split('T')[0],
       fec1erVto: new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString().split('T')[0],
     }
@@ -117,7 +119,8 @@ export function LoanForm() {
       frecuenciaPago: Number(data.frecuenciaPago || 1),
       moneda: data.moneda,
       fechaInicio: new Date(data.fechaOtorgamiento).toISOString(),
-      idSistAmortizacion: Number(data.idSistAmortizacion)
+      idSistAmortizacion: Number(data.idSistAmortizacion),
+      excluirDomingos: Boolean(data.excluirDomingos)
     });
   };
 
@@ -140,6 +143,7 @@ export function LoanForm() {
         frecuenciaPago: Number(pendingData.frecuenciaPago || 1),
         moneda: pendingData.moneda,
         idSistAmortizacion: Number(pendingData.idSistAmortizacion),
+        excluirDomingos: Boolean(pendingData.excluirDomingos),
         fechaOtorgamiento: new Date(pendingData.fechaOtorgamiento).toISOString(),
         fec1erVto: new Date(pendingData.fec1erVto).toISOString(),
     });
@@ -312,6 +316,18 @@ export function LoanForm() {
               />
               {errors.fec1erVto && <p className="mt-1 text-xs text-red-400">{errors.fec1erVto.message}</p>}
             </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 p-3 bg-surfaceHighlight/30 border border-border/60 rounded-xl">
+            <input
+              type="checkbox"
+              id="excluirDomingosLoanForm"
+              {...register('excluirDomingos')}
+              className="w-4 h-4 rounded border-border text-primary-600 focus:ring-primary-500 cursor-pointer"
+            />
+            <label htmlFor="excluirDomingosLoanForm" className="text-xs font-semibold text-main cursor-pointer select-none">
+              Excluir Domingos y días no hábiles (calendario comercial)
+            </label>
           </div>
 
           <div className="flex space-x-3 pt-4">

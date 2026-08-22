@@ -58,6 +58,7 @@ export interface PrestamoDTO {
   tasaInteres: number;
   frecuenciaPago?: number; // 1: Mensual, 2: Quincenal, 3: Semanal, 4: Diario
   moneda: string;
+  excluirDomingos?: boolean;
 }
 
 export interface PagoInputDTO {
@@ -102,6 +103,7 @@ export interface SimulacionPrestamoEntryDTO {
   idSistAmortizacion?: number;
   frecuenciaPago?: number;
   moneda?: string;
+  excluirDomingos?: boolean;
 }
 
 export interface CuotaSimuladaDTO {
@@ -265,11 +267,19 @@ export interface ResumenCajaDTO {
   saldoTotal: number;
   saldoEfectivo: number;
   saldoBancos: number;
+  saldoBilleteras?: number;
   ingresosDelDia: number;
   egresosDelDia: number;
   cobranzasMonto: number;
   prestamosOtorgadosMonto: number;
   movimientosRecientes: CajaMovimientoDTO[];
+}
+
+export interface TransferenciaCajasDTO {
+  cuentaOrigen: string;
+  cuentaDestino: string;
+  monto: number;
+  observaciones?: string;
 }
 
 // Tipos de Refinanciación
@@ -293,4 +303,71 @@ export interface RefinanciacionPreviewDTO {
   nuevoMontoAFinanciar: number;
   cuotasPendientesCount: number;
   cuotasVencidasCount: number;
+}
+
+// Tipos de Cancelación Anticipada (Payoff / Libre Deuda)
+export interface PayoffPreviewDTO {
+  idPrestamo: number;
+  dniPrestatario: number;
+  nombrePrestatario: string;
+  moneda: string;
+  cuotasTotales: number;
+  cuotasPagadas: number;
+  cuotasPendientes: number;
+  saldoTotalSinDescuento: number;
+  capitalPendienteNeto: number;
+  interesesFuturosBonificados: number;
+  moraAcumulada: number;
+  totalLiquidacion: number;
+  ahorroTotal: number;
+  fechaCalculo: string;
+}
+
+export interface PayoffRequestDTO {
+  idPrestamo: number;
+  montoLiquidacion: number;
+  idMedioPago?: number;
+  descuentoQuitaMora?: number;
+  observaciones?: string;
+}
+
+// Tipos de Scoring Crediticio PrestaPro
+export interface CreditScoringDTO {
+  dni: number;
+  nombreCompleto: string;
+  score: number;
+  categoria: 'A+' | 'A' | 'B' | 'C' | 'D';
+  nivelRiesgo: string;
+  porcentajePuntualidad: number;
+  totalPrestamosHistoricos: number;
+  prestamosCanceladosExitosamente: number;
+  cuotasVencidasActualmente: number;
+  montoMaximoSugerido: number;
+  bcraSituacion?: number;
+  bcraDenominacion?: string;
+  factoresPositivos: string[];
+  factoresNegativos: string[];
+  recomendacion: string;
+}
+
+// Tipos de Verificación de Recibo
+export interface ReceiptVerificationDTO {
+  valido: boolean;
+  idPago: number;
+  numeroComprobante: string;
+  fechaPago: string;
+  monto: number;
+  moneda: string;
+  estado: string;
+  medioPago: string;
+  idPrestamo: number;
+  nroCuota: number;
+  totalCuotas?: number;
+  prestatarioNombre: string;
+  prestatarioDni: string;
+  prestamistaNombre: string;
+  prestamistaCuit: string;
+  prestamistaDireccion: string;
+  saldoRestante: number;
+  fechaVerificacion: string;
 }

@@ -37,3 +37,8 @@ export const getBorrowerAccount = async (dni: number, telefono?: string): Promis
   const response = await api.post<PortalBorrowerInfo>('/portal/login', { dni, telefono });
   return response.data;
 };
+
+export const verifyReceipt = async (idPago: number): Promise<any> => {
+  const response = await api.get(`/portal/verify-receipt/${idPago}`);
+  return response.data;
+};

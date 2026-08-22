@@ -31,3 +31,8 @@ export const updateBorrower = async (dni: number, data: PrestatarioDTO): Promise
 export const toggleBorrowerStatus = async (dni: number, activo: boolean): Promise<void> => {
   await api.patch(`/borrowers/${dni}/status?activo=${activo}`);
 };
+
+export const getBorrowerScoring = async (dni: number) => {
+  const response = await api.get(`/credit-evaluation/scoring/${dni}`);
+  return response.data;
+};
