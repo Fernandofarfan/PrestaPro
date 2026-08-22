@@ -371,3 +371,121 @@ export interface ReceiptVerificationDTO {
   saldoRestante: number;
   fechaVerificacion: string;
 }
+
+// Analytics & Business Intelligence
+export interface CashflowPeriodDTO {
+  periodo: string;
+  fechaInicio: string;
+  fechaFin: string;
+  cobranzaEsperada: number;
+  cobranzaPonderadaRiesgo: number;
+  egresosEstimados: number;
+  flujoNetoProyectado: number;
+  cantidadCuotasAVencer: number;
+}
+
+export interface CashflowForecastDTO {
+  totalCobranzasProyectadas30Dias: number;
+  totalCobranzasProyectadas60Dias: number;
+  totalCobranzasProyectadas90Dias: number;
+  totalCobranzasProyectadas180Dias: number;
+  saldoCajaDisponibleActual: number;
+  periodos: CashflowPeriodDTO[];
+}
+
+export interface VintageCohortDTO {
+  mesOrigen: string;
+  capitalColocado: number;
+  cantidadCreditos: number;
+  moraM1Percent: number;
+  moraM2Percent: number;
+  moraM3Percent: number;
+  recuperoPercent: number;
+  estadoCosecha: string;
+}
+
+export interface VintageAnalysisDTO {
+  cosechas: VintageCohortDTO[];
+  moraPromedio30Dias: number;
+  moraPromedio60Dias: number;
+  moraPromedio90Dias: number;
+}
+
+export interface PortfolioPerformanceDTO {
+  tirAnualizadaPonderada: number;
+  rendimientoEfectivoMensual: number;
+  capitalColocadoTotal: number;
+  capitalPendienteRecupero: number;
+  interesesTotalesPercibidos: number;
+  nplRatio: number;
+  par30: number;
+  par60: number;
+  par90: number;
+  totalCreditosActivos: number;
+  totalPrestatariosActivos: number;
+}
+
+// Notificaciones & Recordatorios
+export interface NotificationItemDTO {
+  id: string;
+  fecha: string;
+  dni: number;
+  nombrePrestatario: string;
+  telefono: string;
+  canal: string;
+  tipoPlantilla: string;
+  mensaje: string;
+  estado: string;
+  urlAccion?: string;
+}
+
+export interface NotificationSummaryDTO {
+  recordatoriosHoyPendientes: number;
+  avisosMoraPendientes: number;
+  totalNotificacionesEnviadasMes: number;
+  ultimasNotificaciones: NotificationItemDTO[];
+}
+
+export interface NotificationTemplatePreviewDTO {
+  tipoPlantilla: string;
+  titulo: string;
+  contenidoGenerado: string;
+  urlWhatsApp: string;
+}
+
+export interface SendNotificationRequestDTO {
+  dni: number;
+  idPrestamo?: number;
+  idCuota?: number;
+  canal?: string;
+  tipoPlantilla: string;
+  mensajePersonalizado?: string;
+}
+
+// Cobros Online & Webhooks
+export interface GenerarCobroOnlineRequestDTO {
+  idCuota: number;
+  monto: number;
+  concepto?: string;
+  metodoPreferido?: string;
+}
+
+export interface GenerarCobroOnlineResponseDTO {
+  externalReference: string;
+  paymentLink: string;
+  qrCodeContent: string;
+  monto: number;
+  titular: string;
+  fechaExpiracion: string;
+}
+
+export interface WebhookProcessResultDTO {
+  exitoso: boolean;
+  mensaje: string;
+  idPago?: number;
+  idCuota?: number;
+  montoCobrado: number;
+  estadoCuotaResultante: string;
+  fechaProcesamiento: string;
+}
+

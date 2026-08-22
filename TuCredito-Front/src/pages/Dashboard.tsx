@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, LineChart, Line, Legend
 } from 'recharts';
-import { DollarSign, AlertTriangle, TrendingUp, Users, Plus, UserPlus, FileText, ArrowRight } from 'lucide-react';
+import { DollarSign, AlertTriangle, TrendingUp, Users, Plus, UserPlus, FileText, ArrowRight, Layers } from 'lucide-react';
 import { KPIWidget } from '../components/dashboard/KPIWidget';
+import { CashflowForecastChart } from '../components/dashboard/CashflowForecastChart';
+import { VintageAnalysisModal } from '../components/dashboard/VintageAnalysisModal';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../hooks/useTheme';
 import { calculateDaysToMaturity, formatCurrency, formatDate } from '../utils/formatters';
@@ -49,6 +52,7 @@ const ChartEmptyState = ({ message }: { message: string }) => (
 export function Dashboard() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const [isVintageModalOpen, setIsVintageModalOpen] = useState(false);
   const { data: kpis, isLoading: isLoadingKpis } = useQuery({ queryKey: ['dashboardKpis'], queryFn: getDashboardKpis });
 
   const axisColor = theme === 'dark' ? '#9CA3AF' : '#6B7280';
@@ -135,6 +139,9 @@ export function Dashboard() {
             />
         </Link>
       </div>
+
+      {/* Cashflow Forecast & Business Intelligence */}
+      <CashflowForecastChart onOpenVintageModal={() => setIsVintageModalOpen(true)} />
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -446,6 +453,12 @@ export function Dashboard() {
          </div>
 
       </div>
+
+      {/* Modal de Análisis de Cosechas (Vintage Matrix & TIR) */}
+      <VintageAnalysisModal
+        isOpen={isVintageModalOpen}
+        onClose={() => setIsVintageModalOpen(false)}
+      />
     </div>
   );
 }

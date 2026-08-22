@@ -4,11 +4,13 @@ import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { CommandPalette } from '../ui/CommandPalette';
 import { QuickCalculatorDrawer } from '../loans/QuickCalculatorDrawer';
+import { NotificationCenterModal } from './NotificationCenterModal';
 
 export function Layout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
   // Global keyboard shortcut: Ctrl+K / Cmd+K
   useEffect(() => {
@@ -36,6 +38,7 @@ export function Layout() {
           onMenuClick={() => setIsSidebarOpen(true)}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onOpenCalculator={() => setIsCalculatorOpen(true)}
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
         />
         <main className="flex-1 overflow-y-auto p-4 md:p-8 relative z-10 scrollbar-thin">
           <Outlet />
@@ -52,6 +55,12 @@ export function Layout() {
       <QuickCalculatorDrawer
         isOpen={isCalculatorOpen}
         onClose={() => setIsCalculatorOpen(false)}
+      />
+
+      {/* Global Notification Center */}
+      <NotificationCenterModal
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
       />
     </div>
   );

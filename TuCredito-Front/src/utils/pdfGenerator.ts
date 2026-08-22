@@ -138,7 +138,8 @@ export const exportLoanContractPDF = (
   loan: PrestamoDTO,
   borrower?: PrestatarioDTO,
   lenderInfo?: Prestamista,
-  installments: Cuota[] = []
+  installments: Cuota[] = [],
+  digitalSignatureUrl?: string
 ) => {
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.width;
@@ -233,10 +234,23 @@ export const exportLoanContractPDF = (
   const sigWidth = 50;
   doc.setDrawColor(80);
   
+  // Si hay firma digital manuscrita, la estampamos
+  if (digitalSignatureUrl) {
+    try {
+      doc.addImage(digitalSignatureUrl, 'PNG', margin + 5, y - 18, sigWidth, 16);
+      doc.setFontSize(6.5);
+      doc.setTextColor(124, 58, 237);
+      doc.text('✓ FIRMADO DIGITALMENTE', margin + 5 + (sigWidth / 2), y - 2, { align: 'center' });
+    } catch (e) {
+      console.warn('No se pudo estampar la imagen de la firma digital:', e);
+    }
+  }
+
   // Firma Mutuario
   doc.line(margin + 5, y, margin + 5 + sigWidth, y);
   doc.setFontSize(8.5);
   doc.setFont("helvetica", "bold");
+  doc.setTextColor(30, 41, 59);
   doc.text('FIRMA MUTUARIO', margin + 5 + (sigWidth / 2), y + 5, { align: 'center' });
   doc.setFont("helvetica", "normal");
   doc.text(`Aclaración: ${borrowerName}`, margin + 5 + (sigWidth / 2), y + 9, { align: 'center' });
@@ -270,7 +284,8 @@ export const exportLoanContractPDF = (
 export const exportPromissoryNotePDF = (
   loan: PrestamoDTO,
   borrower?: PrestatarioDTO,
-  lenderInfo?: Prestamista
+  lenderInfo?: Prestamista,
+  digitalSignatureUrl?: string
 ) => {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a5' });
   const pageWidth = doc.internal.pageSize.width;
@@ -329,7 +344,20 @@ export const exportPromissoryNotePDF = (
   const sigX = (pageWidth / 2) + 10;
   const sigWidth = (pageWidth / 2) - 24;
 
+  if (digitalSignatureUrl) {
+    try {
+      doc.addImage(digitalSignatureUrl, 'PNG', sigX + 5, 76, sigWidth - 10, 16);
+      doc.setFontSize(6);
+      doc.setTextColor(124, 58, 237);
+      doc.text('✓ FIRMA ELECTRÓNICA REGISTRADA', sigX + (sigWidth / 2), 92, { align: 'center' });
+    } catch (e) {
+      console.warn('Error estampando firma en pagaré:', e);
+    }
+  }
+
+  doc.setDrawColor(80);
   doc.line(sigX, 95, sigX + sigWidth, 95);
+  doc.setTextColor(30, 41, 59);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
   doc.text('FIRMA DEL DEUDOR', sigX + (sigWidth / 2), 100, { align: 'center' });

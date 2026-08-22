@@ -28,7 +28,9 @@ import {
   Printer,
   History,
   ShieldCheck,
-  Award
+  Award,
+  QrCode,
+  PenTool
 } from 'lucide-react';
 import { Cuota, RefinanciacionPreviewDTO, RefinanciarPrestamoRequestDTO, PayoffPreviewDTO } from '../types';
 import { LoanStatus, InstallmentStatus, getLoanStatusLabel, getInstallmentStatusLabel, getPaymentFrequencyLabel } from '../types/enums';
@@ -40,6 +42,9 @@ import { sendUpcomingDueReminder, sendOverdueNotice } from '../utils/whatsappUti
 import { LoanTimeline } from '../components/loans/LoanTimeline';
 import { PaymentModal } from '../components/payments/PaymentModal';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
+import { DigitalSignatureModal } from '../components/loans/DigitalSignatureModal';
+import { CreditScoreWidget } from '../components/loans/CreditScoreWidget';
+import { OnlinePaymentModal } from '../components/payments/OnlinePaymentModal';
 import { useToast } from '../context/ToastContext';
 import { useLoanAliases } from '../hooks/useLoanAliases';
 
@@ -58,6 +63,14 @@ export function LoanDetails() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isRefinanciarOpen, setIsRefinanciarOpen] = useState(false);
   
+  // Digital Signature State
+  const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
+  const [digitalSignatureUrl, setDigitalSignatureUrl] = useState<string | null>(null);
+
+  // Online Payment State
+  const [isOnlinePaymentModalOpen, setIsOnlinePaymentModalOpen] = useState(false);
+  const [selectedCuotaForOnline, setSelectedCuotaForOnline] = useState<Cuota | null>(null);
+
   const [isEditingAlias, setIsEditingAlias] = useState(false);
   const [aliasInput, setAliasInput] = useState('');
 
@@ -275,9 +288,23 @@ export function LoanDetails() {
         
         {/* Action Buttons */}
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Captura de Firma Digital */}
+          <button
+            onClick={() => setIsSignatureModalOpen(true)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg transition-colors border text-xs font-semibold ${
+              digitalSignatureUrl
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                : 'bg-surfaceHighlight hover:bg-border text-main border-border'
+            }`}
+            title="Firmar digitalmente contrato y pagaré en pantalla táctil"
+          >
+            <PenTool className="h-4 w-4 text-emerald-400" />
+            <span>{digitalSignatureUrl ? '✓ Firma Registrada' : 'Firmar en Pantalla'}</span>
+          </button>
+
           {/* Contrato de Mutuo */}
           <button
-            onClick={() => exportLoanContractPDF(loan, borrower, lender, installments || [])}
+            onClick={() => exportLoanContractPDF(loan, borrower, lender, installments || [], digitalSignatureUrl || undefined)}
             className="flex items-center gap-1.5 px-3 py-2 bg-surfaceHighlight hover:bg-border text-main rounded-lg transition-colors border border-border text-xs font-semibold"
             title="Descargar Contrato Legal de Mutuo"
           >
@@ -287,7 +314,7 @@ export function LoanDetails() {
 
           {/* Pagaré */}
           <button
-            onClick={() => exportPromissoryNotePDF(loan, borrower, lender)}
+            onClick={() => exportPromissoryNotePDF(loan, borrower, lender, digitalSignatureUrl || undefined)}
             className="flex items-center gap-1.5 px-3 py-2 bg-surfaceHighlight hover:bg-border text-main rounded-lg transition-colors border border-border text-xs font-semibold"
             title="Descargar Pagaré a la Vista"
           >
@@ -433,6 +460,15 @@ export function LoanDetails() {
               </div>
             </div>
           )}
+
+          {/* Credit Score & Risk Analysis Widget */}
+          <div className="pt-2">
+            <CreditScoreWidget
+              dni={loan.dniPrestatario}
+              cuotaEstimada={installments?.[0]?.monto}
+              montoSolicitado={loan.montoOtorgado}
+            />
+          </div>
         </div>
 
         {/* Right Section: Tabs (Cuotas / Timeline) */}
@@ -535,6 +571,20 @@ export function LoanDetails() {
                               >
                                 <MessageCircle className="h-4 w-4" />
                               </a>
+                            )}
+
+                            {/* Cobro Online & QR */}
+                            {!isPaid && (
+                              <button
+                                onClick={() => {
+                                  setSelectedCuotaForOnline(cuota);
+                                  setIsOnlinePaymentModalOpen(true);
+                                }}
+                                className="p-1.5 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 rounded-lg transition-colors border border-blue-500/20"
+                                title="Generar QR de Cobro Online / Link de Pago"
+                              >
+                                <QrCode className="h-4 w-4" />
+                              </button>
                             )}
 
                             {/* Ticket Térmico POS */}
@@ -895,18 +945,47 @@ export function LoanDetails() {
         </div>
       )}
 
-      {/* Confirmation Modal Delete */}
+      {/* Modal de Confirmación de Eliminación */}
       <ConfirmationModal
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
-        onConfirm={() => deleteMutation.mutate(loanId)}
-        title="Eliminar Préstamo"
-        message="¿Estás seguro de que deseas eliminar este préstamo? Esta acción es irreversible."
-        confirmText="Eliminar definitivamente"
+        onConfirm={() => deleteMutation.mutate()}
+        title="¿Eliminar Préstamo?"
+        message="¿Estás seguro de que deseas eliminar este préstamo? Esta acción no se puede deshacer y se borrarán todas las cuotas asociadas."
+        confirmText="Sí, Eliminar"
         cancelText="Cancelar"
         variant="danger"
         isLoading={deleteMutation.isPending}
       />
+
+      {/* Modal de Firma Digital en Pantalla */}
+      <DigitalSignatureModal
+        isOpen={isSignatureModalOpen}
+        onClose={() => setIsSignatureModalOpen(false)}
+        signatoryName={loan.nombrePrestatario}
+        defaultRole="Prestatario"
+        onSaveSignature={(signatureDataUrl) => {
+          setDigitalSignatureUrl(signatureDataUrl);
+          addToast('Firma digital registrada y vinculada a los documentos PDF.', 'success');
+        }}
+      />
+
+      {/* Modal de Cobro Online / QR */}
+      {selectedCuotaForOnline && (
+        <OnlinePaymentModal
+          isOpen={isOnlinePaymentModalOpen}
+          onClose={() => {
+            setIsOnlinePaymentModalOpen(false);
+            setSelectedCuotaForOnline(null);
+          }}
+          cuota={selectedCuotaForOnline}
+          loanId={loan.idPrestamo}
+          onPaymentCompleted={() => {
+            queryClient.invalidateQueries({ queryKey: ['loan', loanId] });
+            queryClient.invalidateQueries({ queryKey: ['installments', loanId] });
+          }}
+        />
+      )}
     </div>
   );
 }

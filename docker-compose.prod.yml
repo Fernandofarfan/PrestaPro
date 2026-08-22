@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # Database (PostgreSQL 16)
+  postgres_db:
+    image: postgres:16-alpine
+    container_name: prestapro_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prestapro_user
+      POSTGRES_PASSWORD: PrestaProSecurePassword2026!
+      POSTGRES_DB: prestapro_prod
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prestapro_user -d prestapro_prod"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache & Background Queue
+  redis:
+    image: redis:7-alpine
+    container_name: prestapro_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # Backend API (.NET 10 Web API)
+  api:
+    build:
+      context: ./TuCredito-API
+      dockerfile: Dockerfile
+    container_name: prestapro_api
+    restart: unless-stopped
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DB_PROVIDER: Postgres
+      DATABASE_URL: "Host=postgres_db;Port=5432;Database=prestapro_prod;Username=prestapro_user;Password=PrestaProSecurePassword2026!"
+      JWT_KEY: "PrestaPro-Super-Secret-Production-JWT-Key-32-Characters-Min!"
+      JWT_ISSUER: "TuCreditoAPI"
+      JWT_AUDIENCE: "TuCreditoApp"
+      FRONTEND_URL: "http://localhost"
+    ports:
+      - "5000:5000"
+
+  # Frontend (React + Vite + Nginx)
+  frontend:
+    build:
+      context: ./TuCredito-Front
+      dockerfile: Dockerfile
+    container_name: prestapro_frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+
+volumes:
+  postgres_data:
+  redis_data:

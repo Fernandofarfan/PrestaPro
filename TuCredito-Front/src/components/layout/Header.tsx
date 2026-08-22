@@ -11,9 +11,10 @@ interface HeaderProps {
   onMenuClick?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenCalculator?: () => void;
+  onOpenNotifications?: () => void;
 }
 
-export function Header({ onMenuClick, onOpenCommandPalette, onOpenCalculator }: HeaderProps) {
+export function Header({ onMenuClick, onOpenCommandPalette, onOpenCalculator, onOpenNotifications }: HeaderProps) {
   const { theme, toggleTheme } = useTheme();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -79,6 +80,19 @@ export function Header({ onMenuClick, onOpenCommandPalette, onOpenCalculator }: 
         >
           <Calculator className="w-4 h-4" />
           <span className="hidden lg:inline">Simulador</span>
+        </button>
+
+        {/* Notifications Bell Trigger */}
+        <button
+          onClick={onOpenNotifications}
+          className="relative p-2 rounded-xl text-muted hover:text-main hover:bg-surfaceHighlight transition-colors"
+          title="Centro de Notificaciones y Recordatorios"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
         </button>
 
         {dollar && (

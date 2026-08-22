@@ -42,6 +42,48 @@ export function CollectionRoute() {
   const [paymentMethod, setPaymentMethod] = useState<number>(1); // 1: Efectivo
   const [notes, setNotes] = useState<string>('');
 
+  // Offline & GPS state
+  const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
+  const [gpsCoords, setGpsCoords] = useState<string | null>(null);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [offlineQueue, setOfflineQueue] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem('presta_offline_collections');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  React.useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      addToast('Conexión online restablecida.', 'info');
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      addToast('Modo Offline activado. Los cobros se guardarán en el dispositivo.', 'warning');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Capture GPS on demand
+  React.useEffect(() => {
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        pos => setGpsCoords(`${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`),
+        () => setGpsCoords(null),
+        { enableHighAccuracy: true, timeout: 5000 }
+      );
+    }
+  }, []);
+
   // Missed Visit / Payment Promise State
   const [missedVisitItem, setMissedVisitItem] = useState<RutaCobroItem | null>(null);
   const [missedReason, setMissedReason] = useState<string>('No se encontraba en el domicilio');
@@ -92,12 +134,49 @@ export function CollectionRoute() {
     setExpressModalItem(item);
     setExpressAmount(item.saldoPendiente || item.montoCuota);
     setPaymentMethod(1);
-    setNotes('');
+    setNotes(gpsCoords ? `[GPS: ${gpsCoords}] ` : '');
   };
 
   const handleConfirmExpress = (e: React.FormEvent) => {
     e.preventDefault();
     if (!expressModalItem || expressAmount <= 0) return;
+
+    if (!navigator.onLine) {
+      // Guardar cobro en cola offline
+      const offlineItem = {
+        idCuota: expressModalItem.idCuota,
+        monto: expressAmount,
+        idMedioPago: paymentMethod,
+        observaciones: notes + ' [Modo Offline]',
+        timestamp: new Date().toISOString(),
+        nombreCliente: expressModalItem.nombrePrestatario,
+        dniCliente: expressModalItem.dniPrestatario,
+        nroCuota: expressModalItem.nroCuota,
+        idPrestamo: expressModalItem.idPrestamo
+      };
+
+      const updatedQueue = [...offlineQueue, offlineItem];
+      setOfflineQueue(updatedQueue);
+      localStorage.setItem('presta_offline_collections', JSON.stringify(updatedQueue));
+
+      addToast('✓ Cobro guardado localmente (Offline). Se sincronizará al recuperar red.', 'success');
+
+      // Impresión de comprobante offline
+      printThermalReceipt({
+        idPago: Date.now(),
+        nroCuota: expressModalItem.nroCuota,
+        monto: expressAmount,
+        fechaPago: new Date().toISOString(),
+        medioPago: 'Efectivo en Calle (Offline)',
+        nombreCliente: expressModalItem.nombrePrestatario,
+        dniCliente: expressModalItem.dniPrestatario,
+        idPrestamo: expressModalItem.idPrestamo,
+        saldoRestante: Math.max(0, (expressModalItem.saldoPendiente || expressModalItem.montoCuota) - expressAmount)
+      }, lender);
+
+      setExpressModalItem(null);
+      return;
+    }
 
     cobroMutation.mutate({
       idCuota: expressModalItem.idCuota,
@@ -107,13 +186,40 @@ export function CollectionRoute() {
     });
   };
 
+  const handleSyncOfflineQueue = async () => {
+    if (offlineQueue.length === 0) return;
+    setIsSyncing(true);
+    let successCount = 0;
+
+    for (const item of offlineQueue) {
+      try {
+        await registrarCobroExpress({
+          idCuota: item.idCuota,
+          monto: item.monto,
+          idMedioPago: item.idMedioPago,
+          observaciones: item.observaciones
+        });
+        successCount++;
+      } catch (err) {
+        console.error('Error sincronizando cobro:', err);
+      }
+    }
+
+    setOfflineQueue([]);
+    localStorage.removeItem('presta_offline_collections');
+    setIsSyncing(false);
+    addToast(`¡Sincronización completada! ${successCount} cobros impactados en el sistema.`, 'success');
+    queryClient.invalidateQueries({ queryKey: ['collectionRoute'] });
+    queryClient.invalidateQueries({ queryKey: ['loans'] });
+    queryClient.invalidateQueries({ queryKey: ['cajaResumen'] });
+  };
+
   const handleSavePromise = (e: React.FormEvent) => {
     e.preventDefault();
     if (!missedVisitItem) return;
 
     addToast(`Promesa de pago registrada para el ${formatDate(promiseDate)}`, 'success');
 
-    // Offer to send WhatsApp confirmation to the borrower
     if (missedVisitItem.telefono) {
       const msg = `Hola *${missedVisitItem.nombrePrestatario}*, registramos la visita de cobranza de hoy (${missedReason}). Quedó asentada tu promesa de pago para el día *${formatDate(promiseDate)}* por un importe de *${formatCurrency(missedVisitItem.saldoPendiente || missedVisitItem.montoCuota, missedVisitItem.moneda)}*. Saludos cordiales de *${lender?.nombreFantasia || 'PrestaPro'}*.`;
       window.open(`https://wa.me/${missedVisitItem.telefono.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(msg)}`, '_blank');
@@ -127,7 +233,7 @@ export function CollectionRoute() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Header */}
+      {/* Header with Connectivity Badge */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-2.5">
@@ -135,14 +241,40 @@ export function CollectionRoute() {
               <Navigation className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-main">Rutas de Cobranza en Calle</h1>
-              <p className="text-xs text-muted">Hoja de ruta táctil, mapa en vivo y registro de visitas fallidas</p>
+              <div className="flex items-center space-x-2">
+                <h1 className="text-2xl font-bold text-main">Rutas de Cobranza en Calle</h1>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  isOnline
+                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse'
+                }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${isOnline ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
+                  {isOnline ? 'ONLINE' : 'OFFLINE (PWA)'}
+                </span>
+                {gpsCoords && (
+                  <span className="hidden sm:inline-flex items-center text-[10px] text-muted bg-surfaceHighlight px-2 py-0.5 rounded-md border border-border">
+                    <MapPin className="w-3 h-3 text-primary-400 mr-1" /> GPS Activo
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted">Hoja de ruta táctil, soporte offline-first y registro de visitas con GPS</p>
             </div>
           </div>
         </div>
 
-        {/* View Switcher & Filters */}
+        {/* Offline Queue Sync & View Switcher */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {offlineQueue.length > 0 && (
+            <button
+              onClick={handleSyncOfflineQueue}
+              disabled={isSyncing || !isOnline}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold text-xs shadow-md transition-all disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>Sincronizar Pendientes ({offlineQueue.length})</span>
+            </button>
+          )}
+
           {/* List / Map Toggle */}
           <div className="bg-surface border border-border rounded-xl p-1 flex items-center">
             <button

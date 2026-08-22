@@ -205,6 +205,9 @@ builder.Services.AddScoped<ICajaService, CajaService>();
 builder.Services.AddScoped<ICheckoutService, CheckoutService>();
 builder.Services.AddScoped<IPortalService, PortalService>();
 builder.Services.AddScoped<IRutaCobranzaService, RutaCobranzaService>();
+builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
+builder.Services.AddScoped<INotificationDispatcherService, NotificationDispatcherService>();
+builder.Services.AddScoped<IPagoOnlineService, PagoOnlineService>();
 builder.Services.AddHostedService<CuotasBackgroundWorker>();
 
 builder.Services.AddHttpClient<IBcraDeudoresService, BcraDeudoresService>((sp, client) =>
