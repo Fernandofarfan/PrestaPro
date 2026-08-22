@@ -41,4 +41,5 @@ namespace TuCredito.DTOs;
 
         public string Moneda { get; set; } = "ARS";
 
+        public bool ExcluirDomingos { get; set; } = false;
     }

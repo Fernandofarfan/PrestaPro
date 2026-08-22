@@ -1,18 +1,19 @@
 import { useState, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getOfficialDollar } from '../../services/dollarService';
-import { User, Moon, Sun, LogOut, Menu } from 'lucide-react';
+import { User, Moon, Sun, LogOut, Menu, Search, Calculator } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
 import { useAuth } from '../../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
-
 import { Breadcrumbs } from '../ui/Breadcrumbs';
 
 interface HeaderProps {
   onMenuClick?: () => void;
+  onOpenCommandPalette?: () => void;
+  onOpenCalculator?: () => void;
 }
 
-export function Header({ onMenuClick }: HeaderProps) {
+export function Header({ onMenuClick, onOpenCommandPalette, onOpenCalculator }: HeaderProps) {
   const { theme, toggleTheme } = useTheme();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -57,15 +58,37 @@ export function Header({ onMenuClick }: HeaderProps) {
         </div>
       </div>
 
-      <div className="flex items-center space-x-3 md:space-x-6">
+      <div className="flex items-center space-x-2 md:space-x-4">
+        {/* Command Palette Trigger */}
+        <button
+          onClick={onOpenCommandPalette}
+          className="hidden sm:flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-surfaceHighlight/70 hover:bg-surfaceHighlight border border-border text-muted hover:text-main text-xs font-medium transition-all"
+        >
+          <Search className="w-3.5 h-3.5 text-primary-500" />
+          <span>Buscar clientes, créditos...</span>
+          <kbd className="px-1.5 py-0.5 bg-surface border border-border rounded text-[10px] text-muted font-mono ml-2">
+            Ctrl+K
+          </kbd>
+        </button>
+
+        {/* Quick Calculator Trigger */}
+        <button
+          onClick={onOpenCalculator}
+          className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-primary-500/10 hover:bg-primary-500/20 border border-primary-500/30 text-primary-400 text-xs font-semibold transition-all"
+          title="Simulador Express de Préstamos"
+        >
+          <Calculator className="w-4 h-4" />
+          <span className="hidden lg:inline">Simulador</span>
+        </button>
+
         {dollar && (
-          <div className="hidden md:flex items-center space-x-2 rounded-full bg-surfaceHighlight border border-border px-4 py-1.5 text-xs font-medium text-main">
-            <span className="text-secondary-400">US$ Oficial:</span>
+          <div className="hidden xl:flex items-center space-x-2 rounded-full bg-surfaceHighlight border border-border px-3.5 py-1.5 text-xs font-medium text-main">
+            <span className="text-secondary-400">US$:</span>
             <span>${dollar.compra} / ${dollar.venta}</span>
           </div>
         )}
 
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-1">
             <button 
                 onClick={toggleTheme}
                 className="rounded-full p-2 text-muted hover:text-main hover:bg-surfaceHighlight transition-colors"

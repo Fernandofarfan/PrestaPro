@@ -24,13 +24,18 @@ import {
   MessageCircle,
   Percent,
   CalendarDays,
-  DollarSign
+  DollarSign,
+  Printer,
+  History
 } from 'lucide-react';
 import { Cuota, RefinanciacionPreviewDTO, RefinanciarPrestamoRequestDTO } from '../types';
 import { LoanStatus, InstallmentStatus, getLoanStatusLabel, getInstallmentStatusLabel, getPaymentFrequencyLabel } from '../types/enums';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { exportLoanDetailPDF, exportLoanContractPDF, exportPromissoryNotePDF, generateWhatsAppPaymentLink } from '../utils/pdfGenerator';
+import { printThermalReceipt } from '../utils/thermalPrinter';
+import { sendUpcomingDueReminder, sendOverdueNotice } from '../utils/whatsappUtils';
+import { LoanTimeline } from '../components/loans/LoanTimeline';
 import { PaymentModal } from '../components/payments/PaymentModal';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 import { useToast } from '../context/ToastContext';
@@ -44,6 +49,7 @@ export function LoanDetails() {
   const { getAlias, setAlias } = useLoanAliases();
   const loanId = parseInt(id || '0');
 
+  const [activeTab, setActiveTab] = useState<'cuotas' | 'timeline'>('cuotas');
   const [selectedInstallment, setSelectedInstallment] = useState<Cuota | null>(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isAdvancePayment, setIsAdvancePayment] = useState(false);
@@ -367,100 +373,159 @@ export function LoanDetails() {
           )}
         </div>
 
-        {/* Installments Table */}
-        <div className="md:col-span-2 glass-panel rounded-xl border border-border overflow-hidden">
-          <div className="p-6 border-b border-border flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-main flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-primary-500" />
-              Plan de Cuotas
-            </h2>
-            <span className="text-xs text-muted">
-              Frecuencia: {getPaymentFrequencyLabel(loan.frecuenciaPago || 1)}
-            </span>
+        {/* Right Section: Tabs (Cuotas / Timeline) */}
+        <div className="md:col-span-2 space-y-4">
+          {/* Tabs Selector */}
+          <div className="flex items-center gap-2 border-b border-border pb-2">
+            <button
+              onClick={() => setActiveTab('cuotas')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+                activeTab === 'cuotas'
+                  ? 'bg-primary-500/15 text-primary-400 border border-primary-500/30'
+                  : 'text-muted hover:text-main hover:bg-surfaceHighlight'
+              }`}
+            >
+              <Calendar className="w-4 h-4" />
+              <span>Plan de Cuotas ({installments?.length || 0})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('timeline')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+                activeTab === 'timeline'
+                  ? 'bg-primary-500/15 text-primary-400 border border-primary-500/30'
+                  : 'text-muted hover:text-main hover:bg-surfaceHighlight'
+              }`}
+            >
+              <History className="w-4 h-4" />
+              <span>Línea de Tiempo & Trazabilidad</span>
+            </button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surfaceHighlight text-muted">
-                <tr>
-                  <th className="px-5 py-3 font-medium">#</th>
-                  <th className="px-5 py-3 font-medium">Vencimiento</th>
-                  <th className="px-5 py-3 font-medium">Monto</th>
-                  <th className="px-5 py-3 font-medium">Saldo</th>
-                  <th className="px-5 py-3 font-medium">Estado</th>
-                  <th className="px-5 py-3 font-medium text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {installments?.map((cuota) => {
-                  const isPaid = cuota.idEstado === InstallmentStatus.Paid;
-                  const isOverdue = cuota.idEstado === InstallmentStatus.Overdue;
-                  const whatsAppLink = borrower?.telefono ? generateWhatsAppPaymentLink(
-                    borrower.telefono,
-                    loan.nombrePrestatario,
-                    cuota.monto,
-                    cuota.nroCuota,
-                    loan.idPrestamo,
-                    cuota.saldoPendiente,
-                    lender?.nombreFantasia || 'PrestaPro'
-                  ) : null;
 
-                  return (
-                    <tr key={cuota.idCuota} className="hover:bg-surfaceHighlight/50 transition-colors">
-                      <td className="px-5 py-3.5 font-medium text-main font-mono">
-                        {cuota.nroCuota.toString().padStart(2, '0')}/{loan.cantidadCtas}
-                      </td>
-                      <td className="px-5 py-3.5 text-muted">{formatDate(cuota.fecVto)}</td>
-                      <td className="px-5 py-3.5 text-main font-mono font-medium">{formatCurrency(cuota.monto, loan.moneda)}</td>
-                      <td className="px-5 py-3.5 text-main font-mono">{cuota.saldoPendiente ? formatCurrency(cuota.saldoPendiente, loan.moneda) : '-'}</td>
-                      <td className="px-5 py-3.5">
-                        <StatusBadge variant={
-                          isPaid ? 'success' :
-                          cuota.idEstado === InstallmentStatus.Pending ? 'warning' :
-                          isOverdue ? 'error' : 'default'
-                        }>
-                          {getInstallmentStatusLabel(cuota.idEstado)}
-                        </StatusBadge>
-                      </td>
-                      <td className="px-5 py-3.5 text-right flex items-center justify-end gap-2">
-                        {/* WhatsApp reminder / receipt */}
-                        {whatsAppLink && (
-                          <a
-                            href={whatsAppLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-1.5 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 rounded-lg transition-colors"
-                            title="Enviar notificación por WhatsApp"
-                          >
-                            <MessageCircle className="h-4 w-4" />
-                          </a>
-                        )}
-
-                        {!isPaid && (
-                          <button
-                            onClick={() => {
-                              setSelectedInstallment(cuota);
-                              setIsPaymentModalOpen(true);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-primary-500/10 text-primary-500 hover:bg-primary-500/20 rounded-lg text-xs font-semibold transition-colors"
-                          >
-                            <CreditCard className="h-3.5 w-3.5" />
-                            Pagar
-                          </button>
-                        )}
-                      </td>
+          {activeTab === 'timeline' ? (
+            <LoanTimeline 
+              loan={loan} 
+              installments={installments || []} 
+            />
+          ) : (
+            <div className="glass-panel rounded-xl border border-border overflow-hidden">
+              <div className="p-6 border-b border-border flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-main flex items-center gap-2">
+                  <Calendar className="h-5 w-5 text-primary-500" />
+                  Plan de Cuotas
+                </h2>
+                <span className="text-xs text-muted">
+                  Frecuencia: {getPaymentFrequencyLabel(loan.frecuenciaPago || 1)}
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surfaceHighlight text-muted">
+                    <tr>
+                      <th className="px-5 py-3 font-medium">#</th>
+                      <th className="px-5 py-3 font-medium">Vencimiento</th>
+                      <th className="px-5 py-3 font-medium">Monto</th>
+                      <th className="px-5 py-3 font-medium">Saldo</th>
+                      <th className="px-5 py-3 font-medium">Estado</th>
+                      <th className="px-5 py-3 font-medium text-right">Acciones</th>
                     </tr>
-                  );
-                })}
-                {!installments?.length && (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-8 text-center text-muted">
-                      No hay cuotas registradas para este préstamo.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {installments?.map((cuota) => {
+                      const isPaid = cuota.idEstado === InstallmentStatus.Paid;
+                      const isOverdue = cuota.idEstado === InstallmentStatus.Overdue;
+                      const whatsAppLink = borrower?.telefono ? generateWhatsAppPaymentLink(
+                        borrower.telefono,
+                        loan.nombrePrestatario,
+                        cuota.monto,
+                        cuota.nroCuota,
+                        loan.idPrestamo,
+                        cuota.saldoPendiente,
+                        lender?.nombreFantasia || 'PrestaPro'
+                      ) : null;
+
+                      return (
+                        <tr key={cuota.idCuota} className="hover:bg-surfaceHighlight/50 transition-colors">
+                          <td className="px-5 py-3.5 font-medium text-main font-mono">
+                            {cuota.nroCuota.toString().padStart(2, '0')}/{loan.cantidadCtas}
+                          </td>
+                          <td className="px-5 py-3.5 text-muted">{formatDate(cuota.fecVto)}</td>
+                          <td className="px-5 py-3.5 text-main font-mono font-medium">{formatCurrency(cuota.monto, loan.moneda)}</td>
+                          <td className="px-5 py-3.5 text-main font-mono">{cuota.saldoPendiente ? formatCurrency(cuota.saldoPendiente, loan.moneda) : '-'}</td>
+                          <td className="px-5 py-3.5">
+                            <StatusBadge variant={
+                              isPaid ? 'success' :
+                              cuota.idEstado === InstallmentStatus.Pending ? 'warning' :
+                              isOverdue ? 'error' : 'default'
+                            }>
+                              {getInstallmentStatusLabel(cuota.idEstado)}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-5 py-3.5 text-right flex items-center justify-end gap-2">
+                            {/* WhatsApp reminder / receipt */}
+                            {whatsAppLink && (
+                              <a
+                                href={whatsAppLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 rounded-lg transition-colors"
+                                title="Enviar notificación por WhatsApp"
+                              >
+                                <MessageCircle className="h-4 w-4" />
+                              </a>
+                            )}
+
+                            {/* Ticket Térmico POS */}
+                            {isPaid && (
+                              <button
+                                onClick={() => {
+                                  printThermalReceipt({
+                                    idPago: cuota.idCuota,
+                                    nroCuota: cuota.nroCuota,
+                                    monto: cuota.monto,
+                                    fechaPago: cuota.fecVto,
+                                    medioPago: 'Efectivo / Transferencia',
+                                    nombreCliente: loan.nombrePrestatario,
+                                    dniCliente: loan.dniPrestatario,
+                                    idPrestamo: loan.idPrestamo,
+                                    saldoRestante: 0
+                                  }, lender);
+                                }}
+                                className="p-1.5 bg-surfaceHighlight hover:bg-border text-muted hover:text-main rounded-lg transition-colors border border-border"
+                                title="Imprimir Ticket Térmico (58mm/80mm)"
+                              >
+                                <Printer className="h-4 w-4 text-primary-400" />
+                              </button>
+                            )}
+
+                            {!isPaid && (
+                              <button
+                                onClick={() => {
+                                  setSelectedInstallment(cuota);
+                                  setIsPaymentModalOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-primary-500/10 text-primary-500 hover:bg-primary-500/20 rounded-lg text-xs font-semibold transition-colors"
+                              >
+                                <CreditCard className="h-3.5 w-3.5" />
+                                Pagar
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {!installments?.length && (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-8 text-center text-muted">
+                          No hay cuotas registradas para este préstamo.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

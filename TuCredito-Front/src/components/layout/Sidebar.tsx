@@ -1,4 +1,4 @@
-import { LayoutDashboard, Wallet, Users, Banknote, Calculator, Settings, LogOut, X, ShieldCheck, Landmark } from 'lucide-react';
+import { LayoutDashboard, Wallet, Users, Banknote, Calculator, Settings, LogOut, X, ShieldCheck, Landmark, MapPin } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
@@ -7,6 +7,7 @@ const sidebarItems = [
   { icon: LayoutDashboard, label: 'Inicio', to: '/' },
   { icon: Wallet, label: 'Préstamos', to: '/loans' },
   { icon: Users, label: 'Clientes', to: '/borrowers' },
+  { icon: MapPin, label: 'Rutas de Cobranza', to: '/cobranzas-ruta' },
   { icon: Banknote, label: 'Pagos', to: '/payments' },
   { icon: Landmark, label: 'Caja y Tesorería', to: '/caja' },
   { icon: Calculator, label: 'Calculadora', to: '/calculator' },

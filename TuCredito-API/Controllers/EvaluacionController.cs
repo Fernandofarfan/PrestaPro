@@ -29,4 +29,22 @@ namespace TuCredito.Controllers;
                 return StatusCode(500, new { mensaje = "Ocurrió un error al procesar la evaluación" });
             }
         }
+
+        [HttpGet("scoring/{dni}")]
+        public async Task<ActionResult<CreditScoringDTO>> ObtenerScoring(int dni, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var scoring = await _evaluacionService.CalcularScoringAsync(dni, cancellationToken);
+                return Ok(scoring);
+            }
+            catch (ArgumentException ex)
+            {
+                return NotFound(new { mensaje = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { mensaje = "Error al calcular score crediticio: " + ex.Message });
+            }
+        }
     }

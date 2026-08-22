@@ -48,6 +48,27 @@ public class CajaController : ControllerBase
         return CreatedAtAction(nameof(GetResumen), new { id = nuevo.IdMovimiento }, nuevo);
     }
 
+    [HttpPost("transferencia")]
+    public async Task<IActionResult> RegistrarTransferencia([FromBody] TransferenciaCajasDTO dto, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+
+        try
+        {
+            var ok = await _cajaService.RegistrarTransferenciaAsync(dto, cancellationToken);
+            if (ok) return Ok(new { message = "Transferencia interna registrada correctamente." });
+            return BadRequest(new { message = "No se pudo registrar la transferencia." });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { message = ex.Message });
+        }
+    }
+
     [HttpDelete("movimientos/{id:int}")]
     public async Task<IActionResult> EliminarMovimiento(int id, CancellationToken cancellationToken)
     {

@@ -414,5 +414,153 @@ namespace TuCredito.Services.Implementations
                 throw;
             }
         }
+
+        public async Task<PayoffPreviewDTO> GetPayoffPreview(int prestamoId, CancellationToken cancellationToken = default)
+        {
+            if (prestamoId <= 0) throw new ArgumentException("ID inválido");
+
+            var prestamo = await _context.Prestamos
+                .Include(p => p.Cuota)
+                .Include(p => p.DniPrestatarioNavigation)
+                .FirstOrDefaultAsync(p => p.IdPrestamo == prestamoId && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
+
+            if (prestamo == null) throw new ArgumentException("Préstamo no encontrado.");
+
+            var prestamista = await _context.Prestamistas.FindAsync(new object[] { _currentUser.PrestamistaId }, cancellationToken);
+            decimal tasaMora = prestamista?.TasaMoraDiaria ?? 1.0m;
+            int diasGracia = prestamista?.DiasGracia ?? 0;
+
+            var cuotasTotales = prestamo.Cuota.Count;
+            var cuotasPagadas = prestamo.Cuota.Count(c => c.IdEstado == 2);
+            var cuotasPendientes = prestamo.Cuota.Where(c => c.IdEstado != 2).ToList();
+
+            if (!cuotasPendientes.Any())
+            {
+                return new PayoffPreviewDTO
+                {
+                    IdPrestamo = prestamoId,
+                    DniPrestatario = prestamo.DniPrestatario,
+                    NombrePrestatario = $"{prestamo.DniPrestatarioNavigation?.Nombre} {prestamo.DniPrestatarioNavigation?.Apellido}".Trim(),
+                    Moneda = prestamo.Moneda,
+                    CuotasTotales = cuotasTotales,
+                    CuotasPagadas = cuotasPagadas,
+                    CuotasPendientes = 0,
+                    SaldoTotalSinDescuento = 0,
+                    CapitalPendienteNeto = 0,
+                    InteresesFuturosBonificados = 0,
+                    MoraAcumulada = 0,
+                    TotalLiquidacion = 0,
+                    AhorroTotal = 0
+                };
+            }
+
+            decimal saldoSinDescuento = cuotasPendientes.Sum(c => c.SaldoPendiente ?? c.Monto);
+            decimal interesesFuturos = cuotasPendientes.Sum(c => c.Interes ?? 0);
+            decimal capitalPendiente = cuotasPendientes.Sum(c => (c.SaldoPendiente ?? c.Monto) - (c.Interes ?? 0));
+            if (capitalPendiente < 0) capitalPendiente = 0;
+
+            decimal moraAcumulada = 0;
+            var cuotasVencidas = cuotasPendientes.Where(c => c.FecVto.Date < DateTime.Today).ToList();
+            foreach (var cv in cuotasVencidas)
+            {
+                moraAcumulada += _calculadora.CalcularInteresMoratorio(cv.Monto, cv.FecVto, DateTime.Today, tasaMora, diasGracia);
+            }
+
+            decimal totalLiquidacion = Math.Round(capitalPendiente + moraAcumulada, 2);
+            decimal ahorro = Math.Max(0, saldoSinDescuento - totalLiquidacion);
+
+            return new PayoffPreviewDTO
+            {
+                IdPrestamo = prestamoId,
+                DniPrestatario = prestamo.DniPrestatario,
+                NombrePrestatario = $"{prestamo.DniPrestatarioNavigation?.Nombre} {prestamo.DniPrestatarioNavigation?.Apellido}".Trim(),
+                Moneda = prestamo.Moneda,
+                CuotasTotales = cuotasTotales,
+                CuotasPagadas = cuotasPagadas,
+                CuotasPendientes = cuotasPendientes.Count,
+                SaldoTotalSinDescuento = Math.Round(saldoSinDescuento, 2),
+                CapitalPendienteNeto = Math.Round(capitalPendiente, 2),
+                InteresesFuturosBonificados = Math.Round(interesesFuturos, 2),
+                MoraAcumulada = Math.Round(moraAcumulada, 2),
+                TotalLiquidacion = totalLiquidacion,
+                AhorroTotal = Math.Round(ahorro, 2),
+                FechaCalculo = DateTime.UtcNow
+            };
+        }
+
+        public async Task<bool> EjecutarPayoff(int prestamoId, PayoffRequestDTO request, CancellationToken cancellationToken = default)
+        {
+            if (prestamoId <= 0) throw new ArgumentException("ID inválido");
+            if (request.MontoLiquidacion <= 0) throw new ArgumentException("El monto de liquidación debe ser mayor a 0.");
+
+            using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            try
+            {
+                var prestamo = await _context.Prestamos
+                    .Include(p => p.Cuota)
+                    .Include(p => p.DniPrestatarioNavigation)
+                    .FirstOrDefaultAsync(p => p.IdPrestamo == prestamoId && p.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
+
+                if (prestamo == null) throw new ArgumentException("Préstamo no encontrado.");
+                if (prestamo.IdEstado == 2) throw new InvalidOperationException("El préstamo ya se encuentra finalizado.");
+                if (prestamo.IdEstado == 3) throw new InvalidOperationException("No se puede liquidar un préstamo eliminado.");
+
+                var cuotasPendientes = prestamo.Cuota.Where(c => c.IdEstado != 2).OrderBy(c => c.NroCuota).ToList();
+                if (!cuotasPendientes.Any()) throw new InvalidOperationException("No hay cuotas pendientes para cancelar.");
+
+                foreach (var cuota in cuotasPendientes)
+                {
+                    cuota.IdEstado = 2; // Saldada
+                    cuota.SaldoPendiente = 0;
+                }
+
+                prestamo.SaldoRestante = 0;
+                prestamo.IdEstado = 2; // Finalizado
+
+                var cuotaReferencia = cuotasPendientes.Last();
+
+                var pago = new Pago
+                {
+                    IdCuota = cuotaReferencia.IdCuota,
+                    IdMedioPago = request.IdMedioPago > 0 ? request.IdMedioPago : 1,
+                    Monto = request.MontoLiquidacion,
+                    FecPago = DateTime.Today,
+                    Estado = "Aprobado",
+                    Saldo = 0,
+                    Descuento = request.DescuentoQuitaMora,
+                    Observaciones = string.IsNullOrWhiteSpace(request.Observaciones)
+                        ? $"Cancelación Anticipada Total / Libre Deuda - Préstamo #{prestamo.IdPrestamo}"
+                        : request.Observaciones
+                };
+
+                await _context.Pagos.AddAsync(pago, cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
+
+                var medioPagoDesc = (await _context.MediosDePagos.FindAsync(new object[] { pago.IdMedioPago }, cancellationToken))?.Descripcion ?? "Efectivo";
+
+                _context.CajaMovimientos.Add(new CajaMovimiento
+                {
+                    IdPrestamista = prestamo.IdPrestamista,
+                    Fecha = DateTime.Today,
+                    Tipo = "Ingreso",
+                    Concepto = $"Liquidación Anticipada Total Préstamo #{prestamo.IdPrestamo} ({prestamo.DniPrestatarioNavigation?.Nombre} {prestamo.DniPrestatarioNavigation?.Apellido})",
+                    Monto = request.MontoLiquidacion,
+                    MedioPago = medioPagoDesc,
+                    IdPrestamo = prestamo.IdPrestamo,
+                    IdPago = pago.IdPago,
+                    FechaCreacion = DateTime.UtcNow
+                });
+
+                await _context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                return true;
+            }
+            catch
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
+            }
+        }
     }
 }

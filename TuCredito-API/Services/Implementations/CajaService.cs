@@ -51,7 +51,14 @@ public class CajaService : ICajaService
             .Where(m => (m.MedioPago ?? "Efectivo").Contains("Efectivo", StringComparison.OrdinalIgnoreCase))
             .Sum(m => m.Tipo.Equals("Ingreso", StringComparison.OrdinalIgnoreCase) ? m.Monto : -m.Monto);
 
-        var saldoBancos = saldoTotal - saldoEfectivo;
+        var saldoBilleteras = todosMovimientos
+            .Where(m => (m.MedioPago ?? "").Contains("Mercado", StringComparison.OrdinalIgnoreCase) ||
+                        (m.MedioPago ?? "").Contains("Billetera", StringComparison.OrdinalIgnoreCase) ||
+                        (m.MedioPago ?? "").Contains("Virtual", StringComparison.OrdinalIgnoreCase) ||
+                        (m.MedioPago ?? "").Contains("CVU", StringComparison.OrdinalIgnoreCase))
+            .Sum(m => m.Tipo.Equals("Ingreso", StringComparison.OrdinalIgnoreCase) ? m.Monto : -m.Monto);
+
+        var saldoBancos = saldoTotal - saldoEfectivo - saldoBilleteras;
 
         var movimientosDelDia = todosMovimientos
             .Where(m => m.Fecha.Date == targetDate)
@@ -79,6 +86,7 @@ public class CajaService : ICajaService
             SaldoTotal = saldoTotal,
             SaldoEfectivo = saldoEfectivo,
             SaldoBancos = saldoBancos,
+            SaldoBilleteras = saldoBilleteras,
             IngresosDelDia = ingresosDia,
             EgresosDelDia = egresosDia,
             CobranzasMonto = cobrosDia,
@@ -140,6 +148,55 @@ public class CajaService : ICajaService
         await _context.SaveChangesAsync(cancellationToken);
 
         return _mapper.Map<CajaMovimientoDTO>(entidad);
+    }
+
+    public async Task<bool> RegistrarTransferenciaAsync(TransferenciaCajasDTO dto, CancellationToken cancellationToken = default)
+    {
+        if (dto == null) throw new ArgumentNullException(nameof(dto));
+        if (dto.Monto <= 0) throw new ArgumentException("El monto de la transferencia debe ser mayor a 0.");
+        if (dto.CuentaOrigen.Equals(dto.CuentaDestino, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("La cuenta origen y destino deben ser distintas.");
+
+        using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            var prestamistaId = _currentUser.PrestamistaId;
+
+            var egreso = new CajaMovimiento
+            {
+                IdPrestamista = prestamistaId,
+                Fecha = DateTime.Today,
+                Tipo = "Egreso",
+                Concepto = $"Transferencia Interna hacia {dto.CuentaDestino}",
+                Monto = dto.Monto,
+                MedioPago = dto.CuentaOrigen,
+                Observaciones = dto.Observaciones,
+                FechaCreacion = DateTime.UtcNow
+            };
+
+            var ingreso = new CajaMovimiento
+            {
+                IdPrestamista = prestamistaId,
+                Fecha = DateTime.Today,
+                Tipo = "Ingreso",
+                Concepto = $"Transferencia Interna desde {dto.CuentaOrigen}",
+                Monto = dto.Monto,
+                MedioPago = dto.CuentaDestino,
+                Observaciones = dto.Observaciones,
+                FechaCreacion = DateTime.UtcNow
+            };
+
+            _context.CajaMovimientos.AddRange(egreso, ingreso);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return true;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
     }
 
     public async Task<bool> EliminarMovimientoManualAsync(int idMovimiento, CancellationToken cancellationToken = default)

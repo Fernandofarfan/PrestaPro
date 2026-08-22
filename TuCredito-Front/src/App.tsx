@@ -19,6 +19,8 @@ const BorrowerDetails = lazy(() => import('./pages/BorrowerDetails').then(m => (
 const Payments = lazy(() => import('./pages/Payments').then(m => ({ default: m.Payments })));
 const Calculator = lazy(() => import('./pages/Calculator').then(m => ({ default: m.Calculator })));
 const CashManagement = lazy(() => import('./pages/CashManagement').then(m => ({ default: m.CashManagement })));
+const CollectionRoute = lazy(() => import('./pages/CollectionRoute').then(m => ({ default: m.CollectionRoute })));
+const BorrowerPortal = lazy(() => import('./pages/BorrowerPortal').then(m => ({ default: m.BorrowerPortal })));
 const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
 const AuditLogs = lazy(() => import('./pages/AuditLogs').then(m => ({ default: m.AuditLogs })));
 
@@ -41,6 +43,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/portal" element={<Suspense fallback={<PageLoader />}><BorrowerPortal /></Suspense>} />
       
       <Route path="/" element={
         <ProtectedRoute>
@@ -55,6 +58,7 @@ function AppRoutes() {
         <Route path="borrowers/create" element={<Suspense fallback={<PageLoader />}><CreateBorrower /></Suspense>} />
         <Route path="borrowers/edit/:dni" element={<Suspense fallback={<PageLoader />}><EditBorrower /></Suspense>} />
         <Route path="borrowers/:dni" element={<Suspense fallback={<PageLoader />}><BorrowerDetails /></Suspense>} />
+        <Route path="cobranzas-ruta" element={<Suspense fallback={<PageLoader />}><CollectionRoute /></Suspense>} />
         <Route path="payments" element={<Suspense fallback={<PageLoader />}><Payments /></Suspense>} />
         <Route path="caja" element={<Suspense fallback={<PageLoader />}><CashManagement /></Suspense>} />
         <Route path="calculator" element={<Suspense fallback={<PageLoader />}><Calculator /></Suspense>} />

@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getPayments, getPaymentsByFilter, updatePaymentStatus } from '../services/paymentService';
+import { getProfile } from '../services/authService';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, Filter, Download, AlertCircle, CheckCircle2, X, Ban, Plus, Info, FileSpreadsheet, FileText } from 'lucide-react';
+import { Search, Filter, Download, AlertCircle, CheckCircle2, X, Ban, Plus, Info, FileSpreadsheet, FileText, Printer, MessageCircle } from 'lucide-react';
 import { PaymentMethod, getPaymentMethodLabel } from '../types/enums';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { exportToPDF, exportPaymentVoucherPDF } from '../utils/pdfGenerator';
 import { exportToExcel } from '../utils/excelGenerator';
+import { printThermalReceipt } from '../utils/thermalPrinter';
+import { sendPaymentConfirmation } from '../utils/whatsappUtils';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 import { useToast } from '../context/ToastContext';
 
@@ -28,6 +31,11 @@ export function Payments() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [selectedInstallment, setSelectedInstallment] = useState<Cuota | null>(null);
   const [selectedCurrency, setSelectedCurrency] = useState<string>('ARS');
+
+  const { data: lender } = useQuery({
+    queryKey: ['lenderProfile'],
+    queryFn: () => getProfile(),
+  });
 
   const { data: payments, isLoading, error } = useQuery({
     queryKey: ['payments', searchTerm, selectedMonth],
@@ -263,13 +271,52 @@ export function Payments() {
                      </StatusBadge>
                   </td>
                   <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {/* Ticket Térmico POS */}
+                      <button
+                        onClick={() => {
+                          printThermalReceipt({
+                            idPago: payment.idPago,
+                            nroCuota: payment.nroCuota,
+                            monto: payment.monto,
+                            fechaPago: payment.fecPago,
+                            medioPago: payment.medioPago,
+                            nombreCliente: `${payment.nombreCliente || ''} ${payment.apellidoCliente || ''}`.trim() || 'Cliente',
+                            dniCliente: payment.dniCliente || 0,
+                            saldoRestante: 0
+                          }, lender);
+                        }}
+                        className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-400/10 p-1.5 rounded-lg transition-colors"
+                        title="Imprimir Ticket Térmico POS (58mm/80mm)"
+                      >
+                        <Printer className="h-4 w-4" />
+                      </button>
+
+                      {/* Recibo Oficial PDF */}
                       <button
                         onClick={() => exportPaymentVoucherPDF(payment)}
                         className="text-primary-400 hover:text-primary-300 hover:bg-primary-400/10 p-1.5 rounded-lg transition-colors"
                         title="Descargar Recibo Oficial PDF"
                       >
                         <FileText className="h-4 w-4" />
+                      </button>
+
+                      {/* WhatsApp confirmation */}
+                      <button
+                        onClick={() => {
+                          sendPaymentConfirmation({
+                            telefono: '', // Opens wa.me selection
+                            nombreCliente: `${payment.nombreCliente || ''} ${payment.apellidoCliente || ''}`.trim() || 'Cliente',
+                            nroCuota: payment.nroCuota,
+                            monto: payment.monto,
+                            idPago: payment.idPago,
+                            nombreEmpresa: lender?.nombreFantasia
+                          });
+                        }}
+                        className="text-emerald-500 hover:text-emerald-400 hover:bg-emerald-500/10 p-1.5 rounded-lg transition-colors"
+                        title="Enviar Comprobante por WhatsApp"
+                      >
+                        <MessageCircle className="h-4 w-4" />
                       </button>
 
                       {payment.estado !== 'Anulado' && (

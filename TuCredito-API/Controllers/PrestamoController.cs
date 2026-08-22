@@ -155,4 +155,48 @@ namespace TuCredito.Controllers;
                 return StatusCode(500, new { message = ex.Message });
             }
         }
+
+        [HttpGet("{id}/payoff-preview")]
+        public async Task<ActionResult<PayoffPreviewDTO>> ObtenerPreviewPayoff(int id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var preview = await _service.GetPayoffPreview(id, cancellationToken);
+                return Ok(preview);
+            }
+            catch (ArgumentException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message });
+            }
+        }
+
+        [HttpPost("{id}/payoff")]
+        public async Task<IActionResult> CancelarAnticipadamente(int id, [FromBody] PayoffRequestDTO dto, CancellationToken cancellationToken)
+        {
+            if (dto.IdPrestamo <= 0) dto.IdPrestamo = id;
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+
+            try
+            {
+                var ok = await _service.EjecutarPayoff(id, dto, cancellationToken);
+                if (ok) return Ok(new { message = "Liquidación y cancelación anticipada realizada con éxito." });
+                return BadRequest(new { message = "No se pudo realizar la liquidación." });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message });
+            }
+        }
     }

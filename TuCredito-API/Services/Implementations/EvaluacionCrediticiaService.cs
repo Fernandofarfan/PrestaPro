@@ -1,16 +1,26 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using TuCredito.DTOs;
+using TuCredito.Models;
+using TuCredito.Models.Enums;
 using TuCredito.Services.Interfaces;
 using TuCredito.Services.Interfaces.Clients;
-using TuCredito.Models.Enums;
 
-namespace TuCredito.Services.Implementations;
+namespace TuCredito.Services.Implementations
+{
     public class EvaluacionCrediticiaService : IEvaluacionCrediticiaService
     {
         private readonly IBcraDeudoresService _bcraService;
+        private readonly TuCreditoContext _context;
 
-        public EvaluacionCrediticiaService(IBcraDeudoresService bcraService)
+        public EvaluacionCrediticiaService(IBcraDeudoresService bcraService, TuCreditoContext context)
         {
             _bcraService = bcraService;
+            _context = context;
         }
 
         public async Task<EvaluacionCrediticiaResponseDTO> EvaluarRiesgoAsync(EvaluacionCrediticiaRequestDTO request, CancellationToken cancellationToken = default)
@@ -110,4 +120,179 @@ namespace TuCredito.Services.Implementations;
 
             return response;
         }
+
+        public async Task<CreditScoringDTO> CalcularScoringAsync(int dni, CancellationToken cancellationToken = default)
+        {
+            if (dni <= 0) throw new ArgumentException("DNI inválido.");
+
+            var prestatario = await _context.Prestatarios
+                .Include(p => p.Prestamos)
+                    .ThenInclude(pr => pr.Cuota)
+                        .ThenInclude(c => c.Pagos)
+                .FirstOrDefaultAsync(p => p.Dni == dni, cancellationToken);
+
+            if (prestatario == null)
+            {
+                throw new ArgumentException("Prestatario no encontrado.");
+            }
+
+            var prestamos = prestatario.Prestamos.Where(p => p.IdEstado != 3).ToList();
+            var totalPrestamos = prestamos.Count;
+            var prestamosFinalizados = prestamos.Count(p => p.IdEstado == 2);
+
+            var todasLasCuotas = prestamos.SelectMany(p => p.Cuota).ToList();
+            var cuotasPagadas = todasLasCuotas.Where(c => c.IdEstado == 2).ToList();
+            var cuotasVencidasActualmente = todasLasCuotas.Count(c => c.IdEstado != 2 && c.FecVto.Date < DateTime.Today);
+
+            int cuotasPagadasATiempo = 0;
+            foreach (var cp in cuotasPagadas)
+            {
+                var primerPago = cp.Pagos.OrderBy(p => p.FecPago).FirstOrDefault();
+                if (primerPago != null && primerPago.FecPago.Date <= cp.FecVto.Date.AddDays(3))
+                {
+                    cuotasPagadasATiempo++;
+                }
+                else if (primerPago == null)
+                {
+                    cuotasPagadasATiempo++;
+                }
+            }
+
+            decimal porcentajePuntualidad = cuotasPagadas.Any()
+                ? Math.Round(((decimal)cuotasPagadasATiempo / cuotasPagadas.Count) * 100, 1)
+                : 100m;
+
+            // Base score calculation
+            int score = 650;
+            var factoresPositivos = new List<string>();
+            var factoresNegativos = new List<string>();
+
+            if (totalPrestamos == 0)
+            {
+                score = 600;
+                factoresPositivos.Add("Cliente nuevo sin antecedentes de mora en la entidad.");
+            }
+            else
+            {
+                if (porcentajePuntualidad >= 90)
+                {
+                    score += 150;
+                    factoresPositivos.Add($"Excelente tasa de puntualidad histórica ({porcentajePuntualidad}%).");
+                }
+                else if (porcentajePuntualidad < 60)
+                {
+                    score -= 150;
+                    factoresNegativos.Add($"Baja tasa de puntualidad en pagos anteriores ({porcentajePuntualidad}%).");
+                }
+
+                if (prestamosFinalizados > 0)
+                {
+                    score += Math.Min(100, prestamosFinalizados * 40);
+                    factoresPositivos.Add($"{prestamosFinalizados} crédito(s) completado(s) y cancelado(s) exitosamente.");
+                }
+
+                if (cuotasVencidasActualmente > 0)
+                {
+                    score -= (cuotasVencidasActualmente * 120);
+                    factoresNegativos.Add($"Posee actualmente {cuotasVencidasActualmente} cuota(s) en mora.");
+                }
+            }
+
+            // Consultar BCRA
+            int? bcraSit = null;
+            string? bcraDenom = null;
+            try
+            {
+                long cuitEstimado = 20000000000L + ((long)dni * 10) + 9;
+                var deudaBcra = await _bcraService.GetDeudasByCuitAsync(cuitEstimado, cancellationToken);
+                if (deudaBcra?.Deudas != null && deudaBcra.Deudas.Any())
+                {
+                    bcraSit = deudaBcra.Deudas.Max(d => (int)d.Situacion);
+                    bcraDenom = deudaBcra.Deudas.FirstOrDefault()?.Entidad;
+
+                    if (bcraSit == 1)
+                    {
+                        score += 100;
+                        factoresPositivos.Add("Central de Deudores BCRA: Situación 1 (Normal / Sin atrasos en el sistema financiero).");
+                    }
+                    else if (bcraSit == 2)
+                    {
+                        score -= 80;
+                        factoresNegativos.Add("Central de Deudores BCRA: Situación 2 (Seguimiento especial / Atrasos de 31 a 90 días).");
+                    }
+                    else
+                    {
+                        score -= 250;
+                        factoresNegativos.Add($"Central de Deudores BCRA: Situación {bcraSit} (Riesgo alto / Insolvencia).");
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback silencioso si BCRA no responde
+            }
+
+            score = Math.Clamp(score, 100, 990);
+
+            string categoria;
+            string nivelRiesgo;
+            decimal montoMaximoSugerido;
+            string recomendacion;
+
+            if (score >= 850)
+            {
+                categoria = "A+";
+                nivelRiesgo = "Mínimo";
+                montoMaximoSugerido = 2500000m;
+                recomendacion = "Sujeto de crédito preferencial. Aprobación inmediata recomendada con tasas preferenciales.";
+            }
+            else if (score >= 720)
+            {
+                categoria = "A";
+                nivelRiesgo = "Bajo";
+                montoMaximoSugerido = 1500000m;
+                recomendacion = "Excelente perfil crediticio. Aprobación estándar recomendada.";
+            }
+            else if (score >= 580)
+            {
+                categoria = "B";
+                nivelRiesgo = "Moderado";
+                montoMaximoSugerido = 800000m;
+                recomendacion = "Perfil aceptable. Se recomienda solicitar garante o recibo de sueldo.";
+            }
+            else if (score >= 420)
+            {
+                categoria = "C";
+                nivelRiesgo = "Alto";
+                montoMaximoSugerido = 350000m;
+                recomendacion = "Riesgo elevado. Requiere garantías reales sólidas y cuotas semanales/quincenales cortas.";
+            }
+            else
+            {
+                categoria = "D";
+                nivelRiesgo = "Crítico";
+                montoMaximoSugerido = 0;
+                recomendacion = "No recomendable otorgar crédito sin regularizar deudas previas y aval total.";
+            }
+
+            return new CreditScoringDTO
+            {
+                Dni = dni,
+                NombreCompleto = $"{prestatario.Nombre} {prestatario.Apellido}".Trim(),
+                Score = score,
+                Categoria = categoria,
+                NivelRiesgo = nivelRiesgo,
+                PorcentajePuntualidad = porcentajePuntualidad,
+                TotalPrestamosHistoricos = totalPrestamos,
+                PrestamosCanceladosExitosamente = prestamosFinalizados,
+                CuotasVencidasActualmente = cuotasVencidasActualmente,
+                MontoMaximoSugerido = montoMaximoSugerido,
+                BcraSituacion = bcraSit,
+                BcraDenominacion = bcraDenom,
+                FactoresPositivos = factoresPositivos,
+                FactoresNegativos = factoresNegativos,
+                Recomendacion = recomendacion
+            };
+        }
     }
+}

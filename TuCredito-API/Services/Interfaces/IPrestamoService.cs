@@ -14,4 +14,6 @@ namespace TuCredito.Services.Interfaces;
         Task<ResumenPrestamoDTO> GetResumenPrestamo(int prestamoId, CancellationToken cancellationToken = default);
         Task<RefinanciacionPreviewDTO> GetRefinanciacionPreview(int prestamoId, CancellationToken cancellationToken = default);
         Task<PrestamoDTO> RefinanciarPrestamo(RefinanciarPrestamoRequestDTO dto, CancellationToken cancellationToken = default);
+        Task<PayoffPreviewDTO> GetPayoffPreview(int prestamoId, CancellationToken cancellationToken = default);
+        Task<bool> EjecutarPayoff(int prestamoId, PayoffRequestDTO request, CancellationToken cancellationToken = default);
     }

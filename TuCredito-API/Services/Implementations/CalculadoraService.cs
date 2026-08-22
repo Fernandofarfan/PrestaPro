@@ -59,16 +59,48 @@ public class CalculadoraService : ICalculadoraService
         if (entry.FrecuenciaPago <= 0) entry.FrecuenciaPago = 1;
     }
 
-    private DateTime CalcularFechaVencimiento(DateTime? fechaInicio, int numeroCuota, int frecuenciaPago)
+    private DateTime CalcularFechaVencimiento(DateTime? fechaInicio, int numeroCuota, int frecuenciaPago, bool excluirDomingos = false)
     {
         var inicio = fechaInicio ?? DateTime.Today;
-        return frecuenciaPago switch
+        DateTime vto;
+
+        if (frecuenciaPago == 4) // Diario
         {
-            2 => inicio.AddDays(15 * numeroCuota), // Quincenal
-            3 => inicio.AddDays(7 * numeroCuota),  // Semanal
-            4 => inicio.AddDays(numeroCuota),      // Diario
-            _ => inicio.AddMonths(numeroCuota)     // Mensual (1)
-        };
+            if (excluirDomingos)
+            {
+                var current = inicio;
+                int added = 0;
+                while (added < numeroCuota)
+                {
+                    current = current.AddDays(1);
+                    if (current.DayOfWeek != DayOfWeek.Sunday)
+                    {
+                        added++;
+                    }
+                }
+                vto = current;
+            }
+            else
+            {
+                vto = inicio.AddDays(numeroCuota);
+            }
+        }
+        else
+        {
+            vto = frecuenciaPago switch
+            {
+                2 => inicio.AddDays(15 * numeroCuota), // Quincenal
+                3 => inicio.AddDays(7 * numeroCuota),  // Semanal
+                _ => inicio.AddMonths(numeroCuota)     // Mensual (1)
+            };
+
+            if (excluirDomingos && vto.DayOfWeek == DayOfWeek.Sunday)
+            {
+                vto = vto.AddDays(1);
+            }
+        }
+
+        return vto;
     }
 
     private decimal ObtenerTasaPeriodica(decimal interesMensual, int frecuenciaPago)
@@ -115,7 +147,7 @@ public class CalculadoraService : ICalculadoraService
                 Capital = capitalRound,
                 Interes = Math.Round(interesPorCuota, 0, MidpointRounding.AwayFromZero),
                 SaldoRestante = saldoRestante > 0 ? saldoRestante : 0,
-                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, i, entry.FrecuenciaPago)
+                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, i, entry.FrecuenciaPago, entry.ExcluirDomingos)
             });
         }
         return resultado;
@@ -167,7 +199,7 @@ public class CalculadoraService : ICalculadoraService
                 Capital = capital,
                 Interes = interes,
                 SaldoRestante = saldo > 0 ? saldo : 0,
-                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago)
+                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago, entry.ExcluirDomingos)
             });
         }
 
@@ -209,7 +241,7 @@ public class CalculadoraService : ICalculadoraService
                 Capital = capital,
                 Interes = interes,
                 SaldoRestante = saldo > 0 ? saldo : 0,
-                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago)
+                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago, entry.ExcluirDomingos)
             });
         }
 
@@ -252,7 +284,7 @@ public class CalculadoraService : ICalculadoraService
                 Capital = capital,
                 Interes = interes,
                 SaldoRestante = saldo > 0 ? saldo : 0,
-                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago)
+                FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago, entry.ExcluirDomingos)
             });
         }
 
