@@ -158,36 +158,27 @@ builder.Services.AddDbContext<TuCreditoContext>((sp, options) =>
     var interceptor = sp.GetRequiredService<AuditInterceptor>();
     
     var connectionString = Environment.GetEnvironmentVariable("DATABASE_URL") 
-                           ?? builder.Configuration.GetConnectionString("DefaultConnection");
+                           ?? builder.Configuration.GetConnectionString("DefaultConnection")
+                           ?? "Data Source=tucredito.db";
 
-    var dbProvider = Environment.GetEnvironmentVariable("DB_PROVIDER");
-
-    if (string.IsNullOrEmpty(dbProvider))
-    {
-        if (!builder.Environment.IsDevelopment())
-        {
-             dbProvider = "Sqlite";
-        }
-        else
-        {
-             dbProvider = "SqlServer";
-        }
-    }
+    var dbProvider = Environment.GetEnvironmentVariable("DB_PROVIDER") 
+                     ?? builder.Configuration["DbProvider"] 
+                     ?? "Sqlite";
 
     if (dbProvider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
     {
         options.UseNpgsql(connectionString)
                .AddInterceptors(interceptor);
     }
-    else if (dbProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+    else if (dbProvider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
     {
-        var sqliteConnection = "Data Source=tucredito.db";
-        options.UseSqlite(sqliteConnection)
+        options.UseSqlServer(connectionString)
                .AddInterceptors(interceptor);
     }
     else
     {
-        options.UseSqlServer(connectionString)
+        var sqliteConnection = connectionString.Contains("Data Source=") ? connectionString : "Data Source=tucredito.db";
+        options.UseSqlite(sqliteConnection)
                .AddInterceptors(interceptor);
     }
 });
