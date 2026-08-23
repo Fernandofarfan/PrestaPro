@@ -1,0 +1,29 @@
+@PrestaPro_HostAddress = http://localhost:5134
+
+### Login
+POST {{PrestaPro_HostAddress}}/api/lenders/login
+Content-Type: application/json
+
+{
+  "usuario": "demo",
+  "contrasenia": "Password123!"
+}
+
+### Obtener prestamista actual
+GET {{PrestaPro_HostAddress}}/api/lenders/me
+Authorization: Bearer {{token}}
+
+### Simular préstamo
+POST {{PrestaPro_HostAddress}}/api/calculator/simulate
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "montoPrestamo": 100000,
+  "cantidadCuotas": 12,
+  "interesMensual": 5,
+  "fechaInicio": "2026-01-01",
+  "idSistAmortizacion": 1
+}
+
+###

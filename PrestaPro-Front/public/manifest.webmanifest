@@ -1,0 +1,17 @@
+{
+  "name": "PrestaPro - Software de Préstamos y Cobranzas",
+  "short_name": "PrestaPro",
+  "description": "Plataforma profesional para administración de créditos, cobranzas en calle y control de caja",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1120",
+  "theme_color": "#7C3AED",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

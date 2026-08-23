@@ -85,7 +85,7 @@
 ### 1️⃣ Iniciar el Backend API
 
 ```bash
-cd TuCredito-API
+cd PrestaPro-API
 $env:DB_PROVIDER="Sqlite"; dotnet run --urls "http://localhost:5134"
 ```
 *La API iniciará en `http://localhost:5134` y creará/sembrará automáticamente la base de datos local con datos de demostración.*
@@ -93,7 +93,7 @@ $env:DB_PROVIDER="Sqlite"; dotnet run --urls "http://localhost:5134"
 ### 2️⃣ Iniciar el Frontend
 
 ```bash
-cd TuCredito-Front
+cd PrestaPro-Front
 npm install
 npm run dev -- --port 5173
 ```
@@ -105,7 +105,7 @@ npm run dev -- --port 5173
 
 ```
 PrestaPro/
-├── TuCredito-API/          # 🧠 Backend (.NET 10 Web API)
+├── PrestaPro-API/          # 🧠 Backend (.NET 10 Web API)
 │   ├── Controllers/        # Endpoints REST (Caja, Préstamos, Pagos, etc.)
 │   ├── Services/           # Lógica financiera, amortizaciones y tesorería
 │   ├── Models/             # Entidades de Dominio (EF Core)
@@ -113,7 +113,7 @@ PrestaPro/
 │   ├── Security/           # Autenticación JWT y PasswordHasher
 │   └── Data/               # Inicializador y seeders de base de datos
 │
-├── TuCredito-Front/        # 🎨 Frontend (React + TS + Vite)
+├── PrestaPro-Front/        # 🎨 Frontend (React + TS + Vite)
 │   ├── src/
 │   │   ├── components/     # Modales de pago, formularios, tablas, widgets
 │   │   ├── pages/          # Dashboard, Caja, Préstamos, Simulador, Settings
@@ -121,7 +121,7 @@ PrestaPro/
 │   │   ├── utils/          # Generadores PDF (Contratos, Pagarés, Recibos) y Excel
 │   │   └── types/          # Tipos y Enums TypeScript
 │
-└── TuCredito-API.Tests/    # 🧪 Pruebas Unitarias Automatizadas (xUnit)
+└── PrestaPro-API.Tests/    # 🧪 Pruebas Unitarias Automatizadas (xUnit)
 ```
 
 ---
