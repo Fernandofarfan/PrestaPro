@@ -79,6 +79,7 @@ export function CashManagement() {
   // Arqueo State
   const [efectivoContado, setEfectivoContado] = useState<number>(0);
   const [observacionesArqueo, setObservacionesArqueo] = useState<string>('');
+  const [isBlindCount, setIsBlindCount] = useState<boolean>(true);
 
   // Queries
   const { data: resumen, isLoading: isLoadingResumen, refetch: refetchResumen } = useQuery({
@@ -903,28 +904,46 @@ export function CashManagement() {
                   onChange={(e) => setEfectivoContado(parseFloat(e.target.value) || 0)}
                   className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main text-xl font-bold font-mono focus:outline-none focus:border-amber-500"
                 />
+                <div className="flex items-center justify-between mt-2">
+                  <span className="text-xs text-muted">Modo Auditoría Ciega (Oculta saldo del sistema al cajero):</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsBlindCount(!isBlindCount)}
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-all ${
+                      isBlindCount ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-surfaceHighlight text-muted border-border'
+                    }`}
+                  >
+                    {isBlindCount ? '🔒 Modo Ciego Activo' : '👁️ Saldo Revelado'}
+                  </button>
+                </div>
               </div>
 
               {/* Live Difference Display */}
-              <div className={`p-4 rounded-xl border flex items-center justify-between ${
-                Math.abs(diferenciaArqueo) < 0.01
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                  : diferenciaArqueo > 0
-                  ? 'bg-blue-500/10 border-blue-500/30 text-blue-400'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
-              }`}>
-                <div>
-                  <div className="text-xs font-semibold uppercase">
-                    {Math.abs(diferenciaArqueo) < 0.01 ? 'Caja Perfecta (Cuadrada)' : diferenciaArqueo > 0 ? 'Sobrante de Caja' : 'Faltante de Caja'}
+              {(!isBlindCount || efectivoContado > 0) ? (
+                <div className={`p-4 rounded-xl border flex items-center justify-between ${
+                  Math.abs(diferenciaArqueo) < 0.01
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                    : diferenciaArqueo > 0
+                    ? 'bg-blue-500/10 border-blue-500/30 text-blue-400'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                }`}>
+                  <div>
+                    <div className="text-xs font-semibold uppercase">
+                      {Math.abs(diferenciaArqueo) < 0.01 ? 'Caja Perfecta (Cuadrada)' : diferenciaArqueo > 0 ? 'Sobrante de Caja' : 'Faltante de Caja'}
+                    </div>
+                    <div className="text-xs opacity-80 mt-0.5">
+                      Saldo Teórico Sistema: {formatCurrency(resumen?.saldoEfectivo || 0)}
+                    </div>
                   </div>
-                  <div className="text-xs opacity-80 mt-0.5">
-                    Saldo Teórico Sistema: {formatCurrency(resumen?.saldoEfectivo || 0)}
+                  <div className="text-xl font-bold font-mono">
+                    {formatCurrency(diferenciaArqueo)}
                   </div>
                 </div>
-                <div className="text-xl font-bold font-mono">
-                  {formatCurrency(diferenciaArqueo)}
+              ) : (
+                <div className="p-4 rounded-xl border border-dashed border-border bg-surfaceHighlight/50 text-center text-xs text-muted">
+                  🔒 El saldo teórico del sistema se encuentra oculto para garantizar un conteo ciego sin sesgos.
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-muted uppercase mb-1">

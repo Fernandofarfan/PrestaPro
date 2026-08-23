@@ -1,4 +1,4 @@
-﻿namespace PrestaPro.DTOs;
+namespace PrestaPro.DTOs;
     public class PagoOutputDTO
     {
         public int IdPago { get; set; }
@@ -11,6 +11,7 @@
         public decimal MontoMora { get; set; }
         public decimal MontoInteres { get; set; }
         public decimal MontoCapital { get; set; }
+        public decimal SaldoAFavorGenerado { get; set; }
         public string? Observaciones { get; set; }
         public string NombreCliente { get; set; } = string.Empty;
         public string ApellidoCliente { get; set; } = string.Empty;

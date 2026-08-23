@@ -1,7 +1,7 @@
 # 🚢 DevOps, Despliegue en Producción y Mantenimiento
 
 > **PrestaPro Production Deployment & Operations Guide**  
-> Guía paso a paso para desplegar PrestaPro en servidores VPS Linux (Ubuntu / Debian) utilizando Docker Compose, PostgreSQL 16 y Nginx con SSL.
+> Guía paso a paso para desplegar PrestaPro en servidores VPS Linux (Ubuntu / Debian / AlmaLinux) o plataformas cloud utilizando Docker Compose, PostgreSQL 16 y Nginx con SSL.
 
 ---
 
@@ -9,12 +9,11 @@
 
 ```mermaid
 graph TD
-    User([Navegador / Dispositivo Cobrador]) -->|HTTPS:443| Nginx[Nginx Reverse Proxy / SSL]
+    User([Navegador / Dispositivo Cobrador]) -->|HTTPS:443| Nginx[Nginx Reverse Proxy / SSL Certbot]
     Nginx -->|Rutas / | FrontCont[Frontend SPA Container (Nginx:80)]
     Nginx -->|Rutas /api/ | APICont[Backend .NET 10 API Container:5000]
     APICont --> PostgresCont[(PostgreSQL 16 Database)]
-    APICont --> RedisCont[(Redis Cache / Queue)]
-    APICont --> UploadsVol[(Volumen /app/Uploads - Legajos)]
+    APICont --> UploadsVol[(Volumen /app/Uploads - Legajos y Pagarés)]
 ```
 
 ---
@@ -39,9 +38,11 @@ JWT_AUDIENCE=PrestaProApp
 FRONTEND_URL=https://prestapro.tudominio.com
 
 # Almacenamiento MinIO / S3 (Opcional)
-MINIO_ENDPOINT=minio:9000
-MINIO_ACCESS_KEY=prestapro_minio_key
-MINIO_SECRET_KEY=prestapro_minio_secret
+STORAGE_PROVIDER=Local
+# STORAGE_PROVIDER=S3
+# MINIO_ENDPOINT=minio:9000
+# MINIO_ACCESS_KEY=prestapro_minio_key
+# MINIO_SECRET_KEY=prestapro_minio_secret
 ```
 
 ---
@@ -67,16 +68,26 @@ docker compose -f docker-compose.prod.yml logs -f api
 
 ---
 
-## 4. Respaldos y Restauración de Base de Datos
+## 4. Endpoints de Diagnóstico y Salud en Vivo
 
-### Backup Diario Automatizado de PostgreSQL:
+PrestaPro incluye endpoints de monitoreo en tiempo real:
+
+- **Healthcheck General:** `GET /health` -> Devuelve HTTP 200 `Healthy` si la base de datos y los servicios están operativos.
+- **Telemetría de Sistema:** `GET /api/system/status` -> Devuelve información de memoria asignada, proveedor de base de datos y hora UTC.
+- **Resumen de Backups:** `GET /api/backup/summary` -> Diagnóstico del volumen de registros por entidad.
+
+---
+
+## 5. Respaldos y Restauración de Base de Datos
+
+### A. Desde la Interfaz Web (1-Clic):
+- Administradores pueden ir a **Configuración > Copias de Seguridad** y descargar o restaurar snapshots en formato JSON estructurado.
+
+### B. Desde la Línea de Comandos (PostgreSQL Nativo):
 ```bash
-# Ejecutar copia de seguridad en caliente
+# 1. Ejecutar copia de seguridad en caliente
 docker exec -t prestapro_db pg_dump -U prestapro_admin prestapro_production > /backups/prestapro_$(date +%Y%m%d_%H%M%S).sql
-```
 
-### Restauración de Base de Datos:
-```bash
-# Restaurar snapshot
+# 2. Restaurar snapshot SQL
 cat /backups/prestapro_backup.sql | docker exec -i prestapro_db psql -U prestapro_admin -d prestapro_production
 ```

@@ -873,3 +873,143 @@ export const exportActaEntregaBovedaPDF = (
 
   doc.save(`Acta_Boveda_${entrega.numeroActa}.pdf`);
 };
+
+export const exportAccountStatementPDF = (
+  borrower: PrestatarioDTO,
+  loans: PrestamoDTO[],
+  payments: PagoOutputDTO[] = [],
+  lenderInfo?: Prestamista
+) => {
+  const doc = new jsPDF();
+  const pageWidth = doc.internal.pageSize.width;
+  const brandRgb = hexToRgb(lenderInfo?.colorPrimario);
+  const companyName = lenderInfo?.nombreFantasia || `${lenderInfo?.nombre || ''} ${lenderInfo?.apellido || ''}`.trim() || 'PrestaPro Enterprise';
+
+  // Header Banner
+  doc.setFillColor(brandRgb[0], brandRgb[1], brandRgb[2]);
+  doc.rect(0, 0, pageWidth, 36, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(18);
+  doc.setFont('helvetica', 'bold');
+  doc.text('ESTADO DE CUENTA CONSOLIDADO', 14, 20);
+
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(companyName, 14, 28);
+  doc.text(`Fecha de Emisión: ${new Date().toLocaleDateString('es-AR')}`, pageWidth - 14, 28, { align: 'right' });
+
+  // Client Details Card
+  let currentY = 44;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(14, currentY, pageWidth - 28, 28, 2, 2, 'FD');
+
+  doc.setFontSize(11);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Titular: ${borrower.apellido}, ${borrower.nombre}`, 18, currentY + 8);
+
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(71, 85, 105);
+  doc.text(`DNI: ${borrower.dni} | CUIL: ${borrower.cuil || 'N/A'} | Tel: ${borrower.telefono || 'N/A'}`, 18, currentY + 16);
+  doc.text(`Domicilio: ${borrower.domicilio || 'N/A'} | Email: ${borrower.correo || 'N/A'}`, 18, currentY + 23);
+
+  // Financial KPIs Summary
+  currentY += 34;
+  const totalOtorgado = loans.reduce((acc, l) => acc + l.montoOtorgado, 0);
+  const totalSaldoDeuda = loans.filter(l => l.idEstado === 1).reduce((acc, l) => acc + l.saldoRestante, 0);
+  const totalPagado = payments.reduce((acc, p) => acc + p.monto, 0);
+
+  doc.setFontSize(11);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(15, 23, 42);
+  doc.text('Resumen Financiero Consolidado', 14, currentY);
+
+  autoTable(doc, {
+    startY: currentY + 4,
+    head: [['Créditos Totales', 'Capital Colocado', 'Total Pagado', 'Saldo Deudor Activo']],
+    body: [[
+      loans.length.toString(),
+      formatCurrency(totalOtorgado),
+      formatCurrency(totalPagado),
+      formatCurrency(totalSaldoDeuda)
+    ]],
+    theme: 'grid',
+    headStyles: { fillColor: brandRgb, textColor: 255, fontStyle: 'bold', halign: 'center', fontSize: 9 },
+    bodyStyles: { halign: 'center', fontStyle: 'bold', fontSize: 9.5, textColor: [15, 23, 42] }
+  });
+
+  // Table of Loans
+  const loansEndY = (doc as any).lastAutoTable.finalY + 10;
+  doc.setFontSize(11);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(15, 23, 42);
+  doc.text('Detalle de Préstamos', 14, loansEndY);
+
+  const loansTableData = loans.map(l => [
+    `#${l.idPrestamo}`,
+    formatDate(l.fechaOtorgamiento),
+    formatCurrency(l.montoOtorgado, l.moneda),
+    `${l.cantidadCtas} (${getPaymentFrequencyLabel(l.frecuenciaPago)})`,
+    `${l.tasaInteres}%`,
+    formatCurrency(l.saldoRestante, l.moneda),
+    getLoanStatusLabel(l.idEstado)
+  ]);
+
+  autoTable(doc, {
+    startY: loansEndY + 4,
+    head: [['ID', 'Fecha', 'Otorgado', 'Cuotas / Frec.', 'Tasa', 'Saldo Restante', 'Estado']],
+    body: loansTableData,
+    theme: 'striped',
+    headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 8 },
+    styles: { fontSize: 8, cellPadding: 2 },
+    alternateRowStyles: { fillColor: [248, 250, 252] }
+  });
+
+  // Table of Recent Payments
+  if (payments.length > 0) {
+    const paymentsEndY = (doc as any).lastAutoTable.finalY + 10;
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text('Historial de Cobros y Pagos Asentados', 14, paymentsEndY);
+
+    const paymentsTableData = payments.slice(0, 20).map(p => [
+      `#${p.idPago}`,
+      formatDate(p.fecPago),
+      `Cuota #${p.idCuota}`,
+      formatCurrency(p.monto),
+      formatCurrency(p.montoMora || 0),
+      formatCurrency(p.montoCapital || 0),
+      getPaymentMethodLabel(p.idMedioPago),
+      p.estado || 'Aprobado'
+    ]);
+
+    autoTable(doc, {
+      startY: paymentsEndY + 4,
+      head: [['ID Pago', 'Fecha', 'Ref Cuota', 'Monto Cobrado', 'Mora', 'Capital', 'Medio', 'Estado']],
+      body: paymentsTableData,
+      theme: 'striped',
+      headStyles: { fillColor: [71, 85, 105], textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+      styles: { fontSize: 7.5, cellPadding: 1.8 },
+      alternateRowStyles: { fillColor: [248, 250, 252] }
+    });
+  }
+
+  // Footer Disclaimer
+  const finalY = (doc as any).lastAutoTable.finalY + 12;
+  doc.setFontSize(7.5);
+  doc.setFont('helvetica', 'italic');
+  doc.setTextColor(100);
+  doc.text(
+    'Este documento constituye un extracto informativo del estado crediticio emitido por PrestaPro Enterprise. Válido sin tachaduras ni enmiendas.',
+    14,
+    finalY > 275 ? 285 : finalY,
+    { maxWidth: pageWidth - 28 }
+  );
+
+  doc.save(`Estado_Cuenta_${borrower.dni}_${borrower.apellido || ''}.pdf`);
+};
+

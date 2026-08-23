@@ -59,26 +59,29 @@ public class CalculadoraService : ICalculadoraService
         if (entry.FrecuenciaPago <= 0) entry.FrecuenciaPago = 1;
     }
 
-    private static readonly HashSet<string> FeriadosFijos = new()
+    private static readonly Dictionary<string, HashSet<string>> FeriadosPorPais = new(StringComparer.OrdinalIgnoreCase)
     {
-        "01-01", // Año Nuevo
-        "24-03", // Memoria
-        "02-04", // Malvinas
-        "01-05", // Trabajador
-        "25-05", // Revolución de Mayo
-        "20-06", // Bandera
-        "09-07", // Independencia
-        "17-08", // San Martín
-        "12-10", // Diversidad Cultural
-        "20-11", // Soberanía
-        "08-12", // Inmaculada Concepción
-        "25-12"  // Navidad
+        ["AR"] = new() { "01-01", "24-03", "02-04", "01-05", "25-05", "20-06", "09-07", "17-08", "12-10", "20-11", "08-12", "25-12" }, // Argentina
+        ["MX"] = new() { "01-01", "05-02", "21-03", "01-05", "16-09", "20-11", "25-12" }, // México
+        ["CO"] = new() { "01-01", "01-05", "20-07", "07-08", "08-12", "25-12" }, // Colombia
+        ["CL"] = new() { "01-01", "01-05", "21-05", "16-07", "18-09", "19-09", "25-12" }, // Chile
+        ["PE"] = new() { "01-01", "01-05", "28-07", "29-07", "08-10", "08-12", "25-12" }, // Perú
+        ["ES"] = new() { "01-01", "06-01", "01-05", "15-08", "12-10", "01-11", "06-12", "08-12", "25-12" }, // España
+        ["GLOBAL"] = new() { "01-01", "01-05", "25-12" }
     };
+
+    public static bool EsFeriado(DateTime fecha, string codigoPais = "AR")
+    {
+        var key = fecha.ToString("dd-MM");
+        if (FeriadosPorPais.TryGetValue(codigoPais, out var feriados) && feriados.Contains(key))
+            return true;
+
+        return FeriadosPorPais["AR"].Contains(key);
+    }
 
     private static bool EsFeriadoOFeriadoPuente(DateTime fecha)
     {
-        var key = fecha.ToString("dd-MM");
-        return FeriadosFijos.Contains(key);
+        return EsFeriado(fecha, "AR");
     }
 
     private static DateTime AjustarDiaHabil(DateTime fecha, bool excluirDomingos, bool excluirFeriados)

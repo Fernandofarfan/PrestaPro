@@ -7,6 +7,7 @@ import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { NotFound } from './pages/NotFound';
 import { ToastProvider } from './context/ToastContext';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 
 const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
 const CreateLoan = lazy(() => import('./pages/CreateLoan').then(m => ({ default: m.CreateLoan })));
@@ -57,37 +58,39 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
-      <Route path="/portal" element={<Suspense fallback={<PageLoader />}><BorrowerPortal /></Suspense>} />
-      <Route path="/verify/:idPago" element={<Suspense fallback={<PageLoader />}><ReceiptVerification /></Suspense>} />
-      <Route path="/simulador" element={<Suspense fallback={<PageLoader />}><PublicSimulator /></Suspense>} />
-      
-      <Route path="/" element={
-        <ProtectedRoute>
-          <Layout />
-        </ProtectedRoute>
-      }>
-        <Route index element={<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>} />
-        <Route path="loans" element={<Suspense fallback={<PageLoader />}><Loans /></Suspense>} />
-        <Route path="loans/create" element={<Suspense fallback={<PageLoader />}><CreateLoan /></Suspense>} />
-        <Route path="loans/:id" element={<Suspense fallback={<PageLoader />}><LoanDetails /></Suspense>} />
-        <Route path="borrowers" element={<Suspense fallback={<PageLoader />}><Borrowers /></Suspense>} />
-        <Route path="borrowers/create" element={<Suspense fallback={<PageLoader />}><CreateBorrower /></Suspense>} />
-        <Route path="borrowers/edit/:dni" element={<Suspense fallback={<PageLoader />}><EditBorrower /></Suspense>} />
-        <Route path="borrowers/:dni" element={<Suspense fallback={<PageLoader />}><BorrowerDetails /></Suspense>} />
-        <Route path="cobranzas-ruta" element={<Suspense fallback={<PageLoader />}><CollectionRoute /></Suspense>} />
-        <Route path="payments" element={<Suspense fallback={<PageLoader />}><Payments /></Suspense>} />
-        <Route path="caja" element={<Suspense fallback={<PageLoader />}><CashManagement /></Suspense>} />
-        <Route path="calculator" element={<Suspense fallback={<PageLoader />}><Calculator /></Suspense>} />
-        <Route path="settings" element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />
-        <Route path="audit" element={<Suspense fallback={<PageLoader />}><AuditLogs /></Suspense>} />
-        <Route path="superadmin" element={<Suspense fallback={<PageLoader />}><SuperAdmin /></Suspense>} />
-      </Route>
+    <ErrorBoundary>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/portal" element={<Suspense fallback={<PageLoader />}><BorrowerPortal /></Suspense>} />
+        <Route path="/verify/:idPago" element={<Suspense fallback={<PageLoader />}><ReceiptVerification /></Suspense>} />
+        <Route path="/simulador" element={<Suspense fallback={<PageLoader />}><PublicSimulator /></Suspense>} />
+        
+        <Route path="/" element={
+          <ProtectedRoute>
+            <Layout />
+          </ProtectedRoute>
+        }>
+          <Route index element={<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>} />
+          <Route path="loans" element={<Suspense fallback={<PageLoader />}><Loans /></Suspense>} />
+          <Route path="loans/create" element={<Suspense fallback={<PageLoader />}><CreateLoan /></Suspense>} />
+          <Route path="loans/:id" element={<Suspense fallback={<PageLoader />}><LoanDetails /></Suspense>} />
+          <Route path="borrowers" element={<Suspense fallback={<PageLoader />}><Borrowers /></Suspense>} />
+          <Route path="borrowers/create" element={<Suspense fallback={<PageLoader />}><CreateBorrower /></Suspense>} />
+          <Route path="borrowers/edit/:dni" element={<Suspense fallback={<PageLoader />}><EditBorrower /></Suspense>} />
+          <Route path="borrowers/:dni" element={<Suspense fallback={<PageLoader />}><BorrowerDetails /></Suspense>} />
+          <Route path="cobranzas-ruta" element={<Suspense fallback={<PageLoader />}><CollectionRoute /></Suspense>} />
+          <Route path="payments" element={<Suspense fallback={<PageLoader />}><Payments /></Suspense>} />
+          <Route path="caja" element={<Suspense fallback={<PageLoader />}><CashManagement /></Suspense>} />
+          <Route path="calculator" element={<Suspense fallback={<PageLoader />}><Calculator /></Suspense>} />
+          <Route path="settings" element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />
+          <Route path="audit" element={<Suspense fallback={<PageLoader />}><AuditLogs /></Suspense>} />
+          <Route path="superadmin" element={<Suspense fallback={<PageLoader />}><SuperAdmin /></Suspense>} />
+        </Route>
 
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </ErrorBoundary>
   );
 }
 

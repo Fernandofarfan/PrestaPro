@@ -1,10 +1,30 @@
 export const formatCurrency = (amount: number, currency: string = 'ARS'): string => {
-  return new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
+  if (isNaN(amount) || amount === null || amount === undefined) return '$ 0';
+  
+  const currCode = (currency || 'ARS').toUpperCase();
+  const localeMap: Record<string, string> = {
+    ARS: 'es-AR',
+    USD: 'en-US',
+    EUR: 'es-ES',
+    COP: 'es-CO',
+    MXN: 'es-MX',
+    CLP: 'es-CL',
+    PEN: 'es-PE'
+  };
+
+  const locale = localeMap[currCode] || 'es-AR';
+  const hasDecimals = amount % 1 !== 0;
+
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: currCode,
+      minimumFractionDigits: hasDecimals ? 2 : 0,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `$ ${amount.toLocaleString('es-AR', { minimumFractionDigits: hasDecimals ? 2 : 0, maximumFractionDigits: 2 })}`;
+  }
 };
 
 export const formatDate = (date: string | Date, options?: Intl.DateTimeFormatOptions): string => {

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Security.Claims;
@@ -246,7 +246,7 @@ public class PrestamistaController : ControllerBase
             Nombre = prestamista.Nombre,
             Apellido = prestamista.Apellido,
             Usuario = prestamista.Usuario,
-            Correo = prestamista.Correo,
+            Correo = prestamista.Correo ?? "",
             EsActivo = prestamista.EsActivo,
             NombreFantasia = prestamista.NombreFantasia,
             Cuit = prestamista.Cuit,

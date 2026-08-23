@@ -98,7 +98,33 @@ builder.Services.AddHealthChecks()
     {
         return Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy("Database is responsive");
     });
-builder.Services.AddMemoryCache();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddScoped<AuditInterceptor>();
+
+var redisConn = Environment.GetEnvironmentVariable("REDIS_URL") 
+                ?? Environment.GetEnvironmentVariable("REDIS_CONNECTION") 
+                ?? builder.Configuration.GetConnectionString("Redis");
+
+if (!string.IsNullOrWhiteSpace(redisConn))
+{
+    try
+    {
+        builder.Services.AddStackExchangeRedisCache(options =>
+        {
+            options.Configuration = redisConn;
+            options.InstanceName = "PrestaPro_";
+        });
+    }
+    catch
+    {
+        builder.Services.AddMemoryCache();
+    }
+}
+else
+{
+    builder.Services.AddMemoryCache();
+}
 
 builder.Services.AddCors(options =>
 {
@@ -222,17 +248,26 @@ builder.Services.AddHttpClient<IDolarService, DolarService>((sp, client) =>
     client.BaseAddress = new Uri(string.IsNullOrEmpty(baseUrl) ? "https://dolarapi.com/v1/" : baseUrl);
 });
 
-builder.Services.AddHttpContextAccessor();
-
-builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
-
 builder.Services.AddScoped<JwtTokenGenerator>();
 
 builder.Services.AddAutoMapper(cfg => { }, AppDomain.CurrentDomain.GetAssemblies());
 
-builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
+builder.Services.AddScoped<IExportService, ExportService>();
+
+var storageProvider = Environment.GetEnvironmentVariable("STORAGE_PROVIDER") 
+                      ?? builder.Configuration["StorageProvider"] 
+                      ?? "Local";
+
+if (storageProvider.Equals("S3", StringComparison.OrdinalIgnoreCase) || 
+    storageProvider.Equals("Minio", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<IFileStorage, MinioFileStorage>();
+}
+else
+{
+    builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
+}
 builder.Services.AddScoped<IDocumentoService, DocumentoService>();
-builder.Services.AddScoped<AuditInterceptor>();
 
 
 var app = builder.Build();
@@ -291,14 +326,7 @@ using (var scope = app.Services.CreateScope())
     try
     {
         var context = services.GetRequiredService<PrestaProContext>();
-        context.Database.EnsureCreated();
-        DbInitializer.SeedLookups(context);
-
-        if (app.Environment.IsDevelopment())
-        {
-            DbInitializer.SeedDemoData(context);
-        }
-
+        DbInitializer.Initialize(context);
         Console.WriteLine("✅ Database ensured created and seeded.");
     }
     catch (Exception ex)

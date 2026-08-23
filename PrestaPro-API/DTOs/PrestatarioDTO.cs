@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace PrestaPro.DTOs;
     public class PrestatarioDTO 
@@ -26,6 +26,7 @@ namespace PrestaPro.DTOs;
         public string? Correo { get; set; } = string.Empty;
 
         public bool? EsActivo { get; set; }
+        public decimal SaldoAFavor { get; set; } = 0m;
 
         [StringLength(60, ErrorMessage = "El Nombre del Garante no puede exceder los 60 caracteres")]
         public string? GaranteNombre { get; set; }

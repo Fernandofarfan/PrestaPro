@@ -33,6 +33,35 @@ export async function downloadBackupExport(): Promise<void> {
   link.setAttribute('download', `PrestaPro_Backup_${dateStr}.json`);
   document.body.appendChild(link);
   link.click();
-  link.parentNode?.removeChild(link);
   window.URL.revokeObjectURL(url);
 }
+
+export interface RestoreBackupResult {
+  success: boolean;
+  message: string;
+  totalRestaurados: number;
+  desglose: {
+    prestatarios: number;
+    prestamos: number;
+    cuotas: number;
+    pagos: number;
+    movimientosCaja: number;
+    cierresCaja: number;
+    entregasBoveda?: number;
+  };
+  fechaRestauracionUtc: string;
+}
+
+export async function restoreBackup(file: File): Promise<RestoreBackupResult> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await api.post<RestoreBackupResult>('/backup/restore', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+
+  return response.data;
+}
+

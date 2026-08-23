@@ -29,7 +29,9 @@ import {
   FileSignature,
   KeyRound,
   QrCode,
-  Save,
+  UploadCloud,
+  Upload,
+  RefreshCw,
   Sparkles,
   ShieldCheck
 } from 'lucide-react';
@@ -42,7 +44,7 @@ import {
   crearMiembroEquipo,
   toggleEstadoMiembro
 } from '../services/authService';
-import { getBackupSummary, downloadBackupExport } from '../services/backupService';
+import { getBackupSummary, downloadBackupExport, restoreBackup } from '../services/backupService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api from '../lib/axios';
@@ -120,6 +122,10 @@ export function Settings() {
       return localStorage.getItem('presta_custom_promissory_text') || 
         'Pagaré libre de protesto (art. 50 D.L. 5965/63) a la orden de {NOMBRE_FINANCIERA} la suma de pesos {MONTO} en {CANTIDAD_CUOTAS} cuotas.';
     });
+
+    const [isRestoringBackup, setIsRestoringBackup] = useState(false);
+    const [selectedBackupFile, setSelectedBackupFile] = useState<File | null>(null);
+    const [showRestoreModal, setShowRestoreModal] = useState(false);
 
     const { data: backupSummary, refetch: refetchBackup } = useQuery({
       queryKey: ['backupSummary'],
@@ -990,40 +996,148 @@ export function Settings() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-primary-500/5 border border-primary-500/20">
-              <div className="text-xs text-muted">
-                <p className="font-semibold text-main">Copia Completa de Datos Institucionales</p>
-                <p>Genera un archivo con checksum SHA-256 conteniendo cartera, contratos, garantes, cajas y auditorías.</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Card Exportar Backup */}
+              <div className="flex flex-col justify-between p-4 rounded-xl bg-primary-500/5 border border-primary-500/20 space-y-3">
+                <div className="text-xs text-muted">
+                  <p className="font-semibold text-main flex items-center gap-1.5 mb-1">
+                    <DownloadCloud className="w-4 h-4 text-primary-400" />
+                    Exportar Copia de Respaldo
+                  </p>
+                  <p>Genera un archivo snapshot JSON con checksum SHA-256 conteniendo toda la cartera, clientes, cuotas, cajas y comprobantes.</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDownloadingBackup}
+                  onClick={async () => {
+                    try {
+                      setIsDownloadingBackup(true);
+                      await downloadBackupExport();
+                      addToast('Copia de seguridad descargada exitosamente.', 'success');
+                    } catch {
+                      addToast('Error al descargar el backup.', 'error');
+                    } finally {
+                      setIsDownloadingBackup(false);
+                    }
+                  }}
+                  className="w-full flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary-600 to-emerald-600 hover:from-primary-500 hover:to-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-primary-500/20 transition-all"
+                >
+                  {isDownloadingBackup ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Empaquetando Snapshot...
+                    </>
+                  ) : (
+                    <>
+                      <DownloadCloud className="w-4 h-4" />
+                      Descargar Backup (.JSON)
+                    </>
+                  )}
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={isDownloadingBackup}
-                onClick={async () => {
-                  try {
-                    setIsDownloadingBackup(true);
-                    await downloadBackupExport();
-                    addToast('Copia de seguridad descargada exitosamente.', 'success');
-                  } catch {
-                    addToast('Error al descargar el backup.', 'error');
-                  } finally {
-                    setIsDownloadingBackup(false);
-                  }
-                }}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary-600 to-emerald-600 hover:from-primary-500 hover:to-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-primary-500/20 transition-all shrink-0"
-              >
-                {isDownloadingBackup ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Empaquetando Snapshot...
-                  </>
-                ) : (
-                  <>
-                    <DownloadCloud className="w-4 h-4" />
-                    Descargar Backup (.JSON)
-                  </>
-                )}
-              </button>
+
+              {/* Card Restaurar Backup */}
+              <div className="flex flex-col justify-between p-4 rounded-xl bg-amber-500/5 border border-amber-500/20 space-y-3">
+                <div className="text-xs text-muted">
+                  <p className="font-semibold text-main flex items-center gap-1.5 mb-1">
+                    <UploadCloud className="w-4 h-4 text-amber-400" />
+                    Restaurar desde Copia de Respaldo
+                  </p>
+                  <p>Carga un archivo de copia de seguridad JSON previamente exportado para recuperar la base de datos de tu empresa.</p>
+                </div>
+                <div>
+                  <label className="w-full flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-surfaceHighlight hover:bg-surfaceBorder border border-amber-500/30 text-amber-300 text-xs font-bold transition-all cursor-pointer">
+                    <Upload className="w-4 h-4" />
+                    <span>Seleccionar Archivo de Respaldo</span>
+                    <input
+                      type="file"
+                      accept=".json"
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          setSelectedBackupFile(e.target.files[0]);
+                          setShowRestoreModal(true);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
             </div>
+
+            {/* Modal de Confirmación de Restauración */}
+            {showRestoreModal && selectedBackupFile && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+                <div className="glass-panel w-full max-w-lg rounded-2xl border border-red-500/30 p-6 shadow-2xl space-y-4">
+                  <div className="flex items-center gap-3 text-red-400">
+                    <div className="p-3 rounded-full bg-red-500/10 border border-red-500/20">
+                      <ShieldAlert className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-bold text-main">Confirmar Restauración de Base de Datos</h3>
+                      <p className="text-xs text-muted">Operación crítica de Disaster Recovery</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-surfaceHighlight/50 border border-border text-xs space-y-2">
+                    <p className="text-muted">
+                      Archivo seleccionado: <span className="font-mono font-bold text-main">{selectedBackupFile.name}</span> ({(selectedBackupFile.size / 1024).toFixed(1)} KB)
+                    </p>
+                    <p className="text-red-400 font-semibold">
+                      ⚠️ ADVERTENCIA: La restauración reemplazará los registros actuales de clientes, préstamos y caja de tu empresa con los datos contenidos en esta copia de seguridad.
+                    </p>
+                  </div>
+
+                  <div className="flex justify-end gap-3 pt-2">
+                    <button
+                      type="button"
+                      disabled={isRestoringBackup}
+                      onClick={() => {
+                        setShowRestoreModal(false);
+                        setSelectedBackupFile(null);
+                      }}
+                      className="px-4 py-2 rounded-xl border border-border text-xs text-muted hover:text-main"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isRestoringBackup}
+                      onClick={async () => {
+                        if (!selectedBackupFile) return;
+                        try {
+                          setIsRestoringBackup(true);
+                          const res = await restoreBackup(selectedBackupFile);
+                          addToast(res.message || 'Restauración completada con éxito.', 'success');
+                          setShowRestoreModal(false);
+                          setSelectedBackupFile(null);
+                          refetchBackup();
+                          queryClient.invalidateQueries();
+                        } catch (err: any) {
+                          addToast(err.response?.data?.message || 'Error al restaurar la copia de seguridad.', 'error');
+                        } finally {
+                          setIsRestoringBackup(false);
+                        }
+                      }}
+                      className="flex items-center gap-2 px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-red-500/20"
+                    >
+                      {isRestoringBackup ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Restaurando Base de Datos...
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw className="w-4 h-4" />
+                          Confirmar y Restaurar Datos
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

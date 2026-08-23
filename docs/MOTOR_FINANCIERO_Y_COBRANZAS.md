@@ -1,7 +1,7 @@
 # 📈 Motor Financiero, Amortizaciones y Cobranzas
 
 > **PrestaPro Financial Engine Core Specification**  
-> Documento que detalla las fórmulas matemáticas, sistemas de amortización, cascada de imputación contable, cálculo de punitorios de mora y arqueo de caja.
+> Documento que detalla las fórmulas matemáticas, sistemas de amortización, cascada de imputación contable, cálculo de punitorios de mora, liquidación anticipada (*Payoff*), refinanciaciones y arqueo de caja.
 
 ---
 
@@ -29,7 +29,7 @@ PrestaPro implementa 4 sistemas de amortización estándar con soporte multi-fre
 ### ⚡ D. Tasa Fija Directa (Flat Rate / Crédito Rápido / Diario)
 - **Interés Total:** $I_{\text{total}} = P \cdot i \cdot n$
 - **Cuota Fija:** $C = \frac{P + I_{\text{total}}}{n}$
-- Ideal para préstamos comerciales diarios o semanales de comercio minorista.
+- Ideal para préstamos comerciales diarios o semanales de microfinanzas y comercio minorista.
 
 ---
 
@@ -61,17 +61,36 @@ Al ingresar un pago (individual o en cascada), PrestaPro sigue rigurosamente el 
 
 ---
 
-## 4. Cancelación Anticipada (Early Payoff / Liquidación)
+## 4. Cancelación Anticipada (*Payoff* / Libre Deuda)
 
 Cuando un prestatario decide cancelar su préstamo antes de término:
 1. Se calcula el **Capital Pendiente no amortizado** de las cuotas futuras.
-2. Se **descuentan al 100% los intereses futuros no devengados**.
-3. Se adiciona únicamente la mora devengada a la fecha de pago.
-4. El cliente obtiene un ahorro transparente y el préstamo queda marcado como `Finalizado`.
+2. Se **descuentan al 100% los intereses futuros no devengados** (bonificación total).
+3. Se adiciona únicamente la mora devengada a la fecha de liquidación.
+4. Se registra automáticamente el ingreso contable en caja y se genera el recibo con sello de Libre Deuda.
 
 ---
 
-## 5. Tesorería, Arqueo y Control de Bóveda
+## 5. Refinanciación y Consolidación de Deuda
+
+Cuando un cliente acumula mora y requiere un nuevo plan de facilidades:
+1. El motor calcula la deuda consolidada: $\text{Capital Pendiente} + \text{Intereses Vencidos} + \text{Mora Acumulada}$.
+2. Permite aplicar una **Quita de Punitorios** acordada con el cliente.
+3. El préstamo anterior se marca como `Refinanciado` (Estado 5) y se emite un nuevo préstamo por el capital neto acordado con nuevo cronograma y pagaré.
+
+---
+
+## 6. Estado de Cuenta Consolidado del Cliente
+
+El sistema genera en 1 solo clic el extracto histórico completo en **PDF y CSV** (`/api/export/account-statement/{dni}`):
+- Resumen de créditos activos y cancelados.
+- Cronograma histórico de cuotas y saldos pendientes.
+- Historial detallado de cobranzas con número de recibo y hash criptográfico.
+- Balance consolidado de capital colocado vs recuperado.
+
+---
+
+## 7. Tesorería, Arqueo y Control de Bóveda
 
 ```
                   ┌─────────────────────────────────┐
@@ -79,7 +98,7 @@ Cuando un prestatario decide cancelar su préstamo antes de término:
                   └────────────────┬────────────────┘
                                    │
               Transferencia /      │ Rendición Diaria de
-              Fondo Inicial        │ Cobranzas
+              Fondo Inicial        │ Cobranzas (Acta + Firma)
                                    ▼
                   ┌─────────────────────────────────┐
                   │   CAJAS AUXILIARES / COBRADORES │

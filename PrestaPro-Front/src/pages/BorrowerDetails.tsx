@@ -33,6 +33,9 @@ import { useToast } from '../context/ToastContext';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 import { RiskEvaluationModal } from '../components/borrowers/RiskEvaluationModal';
 import { DocumentUploadModal } from '../components/documents/DocumentUploadModal';
+import { exportAccountStatementPDF } from '../utils/pdfGenerator';
+import { downloadAccountStatementCsv } from '../services/exportService';
+import { getProfile } from '../services/authService';
 
 const validTabs: ReadonlyArray<string> = ['info', 'loans', 'documents'];
 
@@ -95,6 +98,11 @@ export function BorrowerDetails() {
     queryKey: ['creditScoring', borrowerDni],
     queryFn: () => getBorrowerScoring(borrowerDni),
     enabled: !!borrowerDni && activeTab === 'info',
+  });
+
+  const { data: lender } = useQuery({
+    queryKey: ['lenderProfile'],
+    queryFn: () => getProfile(),
   });
 
   // Mutations
@@ -220,13 +228,41 @@ export function BorrowerDetails() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="flex items-center gap-4">
-        <button onClick={() => navigate('/borrowers')} className="p-2 hover:bg-surfaceHighlight rounded-full text-muted hover:text-main">
-          <ArrowLeft className="h-6 w-6" />
-        </button>
-        <div>
-          <h1 className="text-2xl font-bold text-main">{borrower.nombre} {borrower.apellido}</h1>
-          <p className="text-muted">DNI: {borrower.dni}</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <button onClick={() => navigate('/borrowers')} className="p-2 hover:bg-surfaceHighlight rounded-full text-muted hover:text-main">
+            <ArrowLeft className="h-6 w-6" />
+          </button>
+          <div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-2xl font-bold text-main">{borrower.nombre} {borrower.apellido}</h1>
+              {(borrower.saldoAFavor ?? 0) > 0 && (
+                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 shadow-sm">
+                  <span>💰 Saldo a Favor:</span>
+                  <span className="font-mono font-black">{formatCurrency(borrower.saldoAFavor ?? 0)}</span>
+                </span>
+              )}
+            </div>
+            <p className="text-muted">DNI: {borrower.dni}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => exportAccountStatementPDF(borrower, borrowerLoans, [], lender)}
+            className="flex items-center gap-2 px-3 py-2 bg-surfaceHighlight hover:bg-surfaceBorder text-main rounded-xl border border-border text-sm font-medium transition-colors shadow-sm"
+            title="Descargar extracto en PDF"
+          >
+            <FileText className="h-4 w-4 text-primary-500" />
+            <span>Estado de Cuenta (PDF)</span>
+          </button>
+          <button
+            onClick={() => downloadAccountStatementCsv(borrower.dni, `${borrower.nombre}_${borrower.apellido}`)}
+            className="flex items-center gap-2 px-3 py-2 bg-surfaceHighlight hover:bg-surfaceBorder text-main rounded-xl border border-border text-sm font-medium transition-colors shadow-sm"
+            title="Exportar extracto a CSV / Excel"
+          >
+            <Download className="h-4 w-4 text-emerald-500" />
+            <span>Exportar CSV</span>
+          </button>
         </div>
       </div>
 

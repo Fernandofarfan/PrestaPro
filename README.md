@@ -7,7 +7,7 @@
 ![Database Multi-Engine](https://img.shields.io/badge/Database-Postgres%20%7C%20SQLite%20%7C%20SQLServer-003B57?style=for-the-badge&logo=postgresql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
-> **PrestaPro** es una plataforma financiera integral diseñada para empresas de crédito, mutuales, cooperativas y prestamistas profesionales que buscan automatizar y escalar sus operaciones crediticias, control de caja, rutas de cobranza móvil y scoring de deudores.
+> **PrestaPro Enterprise** es una plataforma financiera integral diseñada para empresas de crédito, mutuales, cooperativas y prestamistas profesionales que buscan automatizar y escalar sus operaciones crediticias, control de caja, rutas de cobranza móvil y scoring de deudores.
 
 ---
 
@@ -15,11 +15,12 @@
 
 Toda la documentación técnica profunda, auditorías y guías de negocio se encuentran centralizadas en el directorio **[`docs/`](./docs/INDEX.md)**:
 
-- 📋 **[Auditoría Técnica y Plan de Maduración 2026](./docs/AUDITORIA_INTEGRAL_2026.md)**: Diagnóstico integral y roadmap de salida a producción.
-- 🗄️ **[Arquitectura y Modelo de Base de Datos](./docs/ARQUITECTURA_Y_BASE_DE_DATOS.md)**: Esquema relacional, multi-tenancy, índices y tablas.
-- 📈 **[Motor Financiero y Cascada de Cobranzas](./docs/MOTOR_FINANCIERO_Y_COBRANZAS.md)**: Fórmulas matemáticas, sistemas de amortización (Francés, Alemán, Americano, Directo), cálculo de mora y arqueo de caja.
+- 📋 **[Auditoría Técnica Integral y Certificación 2026](./docs/AUDITORIA_INTEGRAL_2026.md)**: Diagnóstico integral y roadmap de salida a producción.
+- 🗄️ **[Arquitectura y Modelo de Base de Datos](./docs/ARQUITECTURA_Y_BASE_DE_DATOS.md)**: Esquema relacional, multi-tenancy, índices, tablas y Disaster Recovery.
+- 📈 **[Motor Financiero y Cascada de Cobranzas](./docs/MOTOR_FINANCIERO_Y_COBRANZAS.md)**: Fórmulas matemáticas, amortizaciones (Francés, Alemán, Americano, Directo), cálculo de mora y arqueo de caja.
 - 💼 **[Guía Comercial, Planes SaaS y Matriz de Roles](./docs/GUIA_COMERCIAL_Y_SAAS.md)**: Modelo de negocio, planes de suscripción y permisos por rol.
 - 🚢 **[DevOps y Despliegue en Producción](./docs/DEV_OPS_Y_DESPLIEGUE.md)**: Configuración de Docker Compose, PostgreSQL 16, Nginx y variables de entorno.
+- 🚀 **[Walkthrough de Optimización 2026](./docs/WALKTHROUGH_OPTIMIZACION_2026.md)**: Registro histórico de optimizaciones y certificaciones.
 
 ---
 
@@ -34,7 +35,9 @@ Toda la documentación técnica profunda, auditorías y guías de negocio se enc
 - **Frecuencias de Cobro:** Diario, Semanal, Quincenal y Mensual.
 - **Sistemas de Amortización:** Sistema Francés, Alemán, Americano y Tasa Fija Directa.
 - **Simulador Interactivo:** Cálculo instantáneo de cronogramas y opción de compartir simulación por WhatsApp.
-- **Multi-Moneda:** Soporte para préstamos en ARS y USD con cotización oficial en tiempo real.
+- **Cancelación Anticipada (Payoff):** Bonificación total de intereses no devengados con comprobante de libre deuda.
+- **Refinanciación de Deuda:** Consolidación de cuotas vencidas y mora en nuevos planes con quitas acordadas.
+- **Multi-Moneda:** Soporte para préstamos en ARS, USD, EUR, COP, MXN, CLP y PEN.
 
 ### 🛵 Hoja de Ruta Móvil para Cobradores en Calle (`/cobranzas-ruta`)
 - **PWA Nativa:** Aplicación web progresiva instalable en teléfonos Android e iOS con Service Worker.
@@ -48,11 +51,10 @@ Toda la documentación técnica profunda, auditorías y guías de negocio se enc
 - **Arqueo y Cierre Diario:** Comparación entre saldo físico contado y saldo del sistema con registro de faltantes/sobrantes.
 - **Actas de Entrega a Bóveda con Firma Táctil:** Traspaso formal de fondos con firma digital en pantalla (cobrador y supervisor) y hash SHA-256 en PDF.
 
-### 👑 Plataforma SaaS & Feature Gating
-- **Control de Cupos por Plan:** Validación automática en backend (.NET 10) de límites de créditos activos (`Starter`: 50, `Pro`: 300, `Enterprise`: Ilimitado).
-- **Portal de Autogestión del Prestatario (`/portal`):** Consulta de saldos, cuotas e historial por parte del cliente.
-- **Verificación Pública con QR (`/verify/:idPago`):** Comprobación antifraude de autenticidad de recibos en línea.
-- **WhatsApp Cloud API & Cobros Online:** Enlaces de pago instantáneos y plantillas automatizadas de recordatorio y mora.
+### 🛡️ Disaster Recovery 1-Clic & Marca Blanca
+- **Copia de Respaldo y Restauración Transaccional:** Exportación y restauración completa de la base de datos de la empresa en formato JSON estructurado bajo `IsolationLevel.Serializable`.
+- **Marca Blanca (White-Label):** Logotipo corporativo, colores, pie de recibo térmico y términos legales configurables.
+- **Estado de Cuenta Consolidado:** Emisión en 1 clic de extractos financieros en PDF y CSV.
 
 ---
 
@@ -95,7 +97,7 @@ dotnet test PrestaPro-API.Tests/PrestaPro.Tests.csproj
 PrestaPro/
 ├── docs/                   # 📚 Centro de Documentación, Auditorías y Guías de Negocio
 ├── PrestaPro-API/          # 🧠 Backend (.NET 10 Web API)
-│   ├── Controllers/        # Endpoints REST (Caja, Préstamos, Pagos, Webhooks, etc.)
+│   ├── Controllers/        # Endpoints REST (Caja, Préstamos, Pagos, Backup, Export, Webhooks)
 │   ├── Services/           # Lógica financiera, amortizaciones, cobranzas y tesorería
 │   ├── Models/             # Entidades de Dominio (Entity Framework Core)
 │   ├── DTOs/               # Data Transfer Objects
@@ -109,10 +111,10 @@ PrestaPro/
 │   │   ├── services/       # Conectores Axios hacia la API y almacenamiento offline
 │   │   └── utils/          # Generadores PDF (Contratos, Pagarés, Recibos) e Impresión Térmica
 │
-├── PrestaPro-API.Tests/    # 🧪 Pruebas Unitarias Automatizadas (xUnit)
+├── PrestaPro-API.Tests/    # 🧪 Pruebas Unitarias Automatizadas (xUnit - 39 Tests)
 └── docker-compose.prod.yml # 🐳 Orquestación de Contenedores para Producción
 ```
 
 ---
 
-© 2026 PrestaPro Inc. Todos los derechos reservados.
+© 2026 PrestaPro Enterprise. Todos los derechos reservados.

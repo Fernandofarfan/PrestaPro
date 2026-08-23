@@ -10,6 +10,19 @@ namespace PrestaPro.Data
         {
             context.Database.EnsureCreated();
 
+            if (context.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                try { context.Database.ExecuteSqlRaw("ALTER TABLE Prestamos ADD COLUMN RowVersion BLOB;"); } catch { }
+                try { context.Database.ExecuteSqlRaw("ALTER TABLE Cuotas ADD COLUMN RowVersion BLOB;"); } catch { }
+                try { context.Database.ExecuteSqlRaw("ALTER TABLE Pagos ADD COLUMN RowVersion BLOB;"); } catch { }
+                try { context.Database.ExecuteSqlRaw("ALTER TABLE CajaMovimientos ADD COLUMN RowVersion BLOB;"); } catch { }
+                try { context.Database.ExecuteSqlRaw("ALTER TABLE Prestatarios ADD COLUMN SaldoAFavor decimal(18,2) DEFAULT 0;"); } catch { }
+                try { context.Database.ExecuteSqlRaw("ALTER TABLE Pagos ADD COLUMN SaldoAFavorGenerado decimal(18,2) DEFAULT 0;"); } catch { }
+                try { context.Database.ExecuteSqlRaw("ALTER TABLE Pagos ADD COLUMN SaldoAFavorUtilizado decimal(18,2) DEFAULT 0;"); } catch { }
+                try { context.Database.ExecuteSqlRaw("ALTER TABLE Prestamos ADD COLUMN GastosAdministrativos decimal(18,2) DEFAULT 0;"); } catch { }
+                try { context.Database.ExecuteSqlRaw("ALTER TABLE Prestamos ADD COLUMN SeguroVida decimal(18,2) DEFAULT 0;"); } catch { }
+            }
+
             SeedLookups(context);
             SeedDemoData(context);
         }

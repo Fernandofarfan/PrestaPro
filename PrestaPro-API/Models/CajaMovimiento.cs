@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 
 namespace PrestaPro.Models;
@@ -18,6 +18,7 @@ public partial class CajaMovimiento
     public int? IdCierreCaja { get; set; }
     public string? Observaciones { get; set; }
     public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
+    public byte[]? RowVersion { get; set; }
 
     public virtual Prestamista? PrestamistaNavigation { get; set; }
     public virtual Prestamo? PrestamoNavigation { get; set; }

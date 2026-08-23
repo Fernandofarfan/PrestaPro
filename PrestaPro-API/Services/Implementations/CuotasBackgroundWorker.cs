@@ -49,6 +49,7 @@ public class CuotasBackgroundWorker : BackgroundService
 
             // Obtener cuotas pendientes cuyo vencimiento ya haya alcanzado la fecha de hoy
             var cuotasVencidas = await context.Cuotas
+                .IgnoreQueryFilters()
                 .Include(c => c.IdPrestamoNavigation)
                 .Where(c => c.IdEstado == (int)EstadoCuota.Pendiente &&
                             c.FecVto <= today &&

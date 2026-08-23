@@ -396,7 +396,7 @@ namespace PrestaPro.Services.Implementations
                 Nombre = m.Nombre,
                 Apellido = m.Apellido,
                 Usuario = m.Usuario,
-                Correo = m.Correo,
+                Correo = m.Correo ?? "",
                 Rol = m.Rol ?? "Cobrador",
                 Sucursal = m.Sucursal ?? "Casa Central",
                 EsActivo = m.EsActivo
@@ -437,7 +437,7 @@ namespace PrestaPro.Services.Implementations
                 Nombre = nuevoUsuario.Nombre,
                 Apellido = nuevoUsuario.Apellido,
                 Usuario = nuevoUsuario.Usuario,
-                Correo = nuevoUsuario.Correo,
+                Correo = nuevoUsuario.Correo ?? "",
                 Rol = nuevoUsuario.Rol,
                 Sucursal = nuevoUsuario.Sucursal,
                 EsActivo = nuevoUsuario.EsActivo
@@ -465,7 +465,7 @@ namespace PrestaPro.Services.Implementations
                 Nombre = prestamista.Nombre,
                 Apellido = prestamista.Apellido,
                 Usuario = prestamista.Usuario,
-                Correo = prestamista.Correo,
+                Correo = prestamista.Correo ?? "",
                 EsActivo = prestamista.EsActivo,
                 NombreFantasia = prestamista.NombreFantasia,
                 Cuit = prestamista.Cuit,

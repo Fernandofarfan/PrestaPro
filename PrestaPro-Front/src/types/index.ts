@@ -47,6 +47,7 @@ export interface PrestatarioDTO {
   domicilio: string;
   correo: string;
   esActivo: boolean;
+  saldoAFavor?: number;
   garanteNombre?: string;
   garanteApellido?: string;
   garanteDni?: string;

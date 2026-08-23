@@ -262,9 +262,19 @@ namespace PrestaPro.Services.Implementations
                      throw new InvalidOperationException("El pago neto (ajustado por descuentos/recargos) no reduce la deuda.");
 
                 var saldoActualCuota = cuotaObjetivo.SaldoPendiente ?? cuotaObjetivo.Monto;
+                decimal excedenteSaldoAFavor = 0;
                 if (montoAmortizado > saldoActualCuota)
-                    throw new InvalidOperationException(
-                        $"El pago amortizable ({montoAmortizado}) excede el saldo pendiente de la cuota ({saldoActualCuota}).");
+                {
+                    excedenteSaldoAFavor = montoAmortizado - saldoActualCuota;
+                    montoAmortizado = saldoActualCuota;
+
+                    var prestatario = await _context.Prestatarios.FindAsync(new object[] { prestamo.DniPrestatario }, cancellationToken);
+                    if (prestatario != null)
+                    {
+                        prestatario.SaldoAFavor += excedenteSaldoAFavor;
+                    }
+                    pago.SaldoAFavorGenerado = excedenteSaldoAFavor;
+                }
 
                 // Actualizar saldo de cuota
                 cuotaObjetivo.SaldoPendiente = Math.Max(0, saldoActualCuota - montoAmortizado);
@@ -596,8 +606,23 @@ namespace PrestaPro.Services.Implementations
                     prestamo.IdEstado = PRESTAMO_FINALIZADO;
                 }
 
+                // Si quedó fondo excedente y el préstamo ya no tiene deuda, registrarlo en la billetera del cliente
+                if (fondoRestante > 0)
+                {
+                    var prestatario = await _context.Prestatarios.FindAsync(new object[] { prestamo.DniPrestatario }, cancellationToken);
+                    if (prestatario != null)
+                    {
+                        prestatario.SaldoAFavor += fondoRestante;
+                    }
+                    var ultimoPago = pagosCreados.LastOrDefault();
+                    if (ultimoPago != null)
+                    {
+                        ultimoPago.SaldoAFavorGenerado += fondoRestante;
+                    }
+                }
+
                 var medioPagoDesc = (await _context.MediosDePagos.FindAsync(new object[] { dto.IdMedioPago > 0 ? dto.IdMedioPago : 1 }, cancellationToken))?.Descripcion ?? "Efectivo";
-                var montoTotalRealAbonado = dto.MontoTotal - fondoRestante;
+                var montoTotalRealAbonado = dto.MontoTotal;
 
                 // Asentar movimiento consolidado en Caja
                 var primerPago = pagosCreados.FirstOrDefault();
