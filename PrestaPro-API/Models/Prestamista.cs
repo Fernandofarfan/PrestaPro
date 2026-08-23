@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 
@@ -27,6 +27,10 @@ public partial class Prestamista
     public string Rol { get; set; } = "Admin"; // "Admin", "Supervisor", "Cajero", "Cobrador", "SuperAdmin"
     public string? Sucursal { get; set; } = "Casa Central";
     public int? EmpresaId { get; set; }
+
+    // Security & Anti-Brute-Force
+    public int IntentosFallidos { get; set; } = 0;
+    public DateTime? BloqueadoHasta { get; set; }
 
     // SaaS & Monetization Fields
     public string PlanSuscripcion { get; set; } = "Enterprise"; // "Basico", "Pro", "Enterprise"

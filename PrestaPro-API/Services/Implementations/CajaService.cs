@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -42,11 +42,11 @@ public class CajaService : ICajaService
         var saldoTotal = totalIngresosHistoricos - totalEgresosHistoricos;
 
         var saldoEfectivo = await _context.CajaMovimientos
-            .Where(m => m.IdPrestamista == tenantId && (m.MedioPago == null || m.MedioPago == "" || EF.Functions.Like(m.MedioPago, "%Efectivo%")))
+            .Where(m => m.IdPrestamista == tenantId && (m.Tipo == "Ingreso" || m.Tipo == "Egreso") && (m.MedioPago == null || m.MedioPago == "" || EF.Functions.Like(m.MedioPago, "%Efectivo%")))
             .SumAsync(m => (decimal?)(m.Tipo == "Ingreso" ? m.Monto : -m.Monto), cancellationToken) ?? 0m;
 
         var saldoBilleteras = await _context.CajaMovimientos
-            .Where(m => m.IdPrestamista == tenantId && (
+            .Where(m => m.IdPrestamista == tenantId && (m.Tipo == "Ingreso" || m.Tipo == "Egreso") && (
                 EF.Functions.Like(m.MedioPago, "%Mercado%") ||
                 EF.Functions.Like(m.MedioPago, "%Billetera%") ||
                 EF.Functions.Like(m.MedioPago, "%Virtual%") ||

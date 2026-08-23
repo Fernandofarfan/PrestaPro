@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -119,6 +119,51 @@ namespace PrestaPro.Services.Implementations
 
             var pagos = await query.OrderByDescending(p => p.FecPago).ToListAsync(cancellationToken);
             return _mapper.Map<List<PagoOutputDTO>>(pagos);
+        }
+
+        public async Task<PagedResult<PagoOutputDTO>> GetPagosPaginadosConFiltro(string? nombre, int? mes, int pageNumber = 1, int pageSize = 20, CancellationToken cancellationToken = default)
+        {
+            if (mes.HasValue && (mes.Value < 1 || mes.Value > 12))
+                throw new ArgumentException("El mes debe estar entre 1 y 12.");
+
+            pageNumber = Math.Max(1, pageNumber);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
+            var query = _context.Pagos
+                .AsNoTracking()
+                .Include(p => p.IdCuotaNavigation)
+                    .ThenInclude(c => c.IdPrestamoNavigation)
+                        .ThenInclude(pr => pr.DniPrestatarioNavigation)
+                .Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(nombre))
+            {
+                var terms = nombre.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                foreach (var term in terms)
+                {
+                    query = query.Where(p =>
+                        p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatarioNavigation.Nombre.Contains(term) ||
+                        p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatarioNavigation.Apellido.Contains(term) ||
+                        p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatario.ToString().Contains(term));
+                }
+            }
+
+            if (mes.HasValue)
+            {
+                query = query.Where(p => p.FecPago.Month == mes.Value);
+            }
+
+            var totalCount = await query.CountAsync(cancellationToken);
+            var pagos = await query
+                .OrderByDescending(p => p.FecPago)
+                .ThenByDescending(p => p.IdPago)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+
+            var dtos = _mapper.Map<List<PagoOutputDTO>>(pagos);
+            return new PagedResult<PagoOutputDTO>(dtos, totalCount, pageNumber, pageSize);
         }
 
         public async Task<bool> NewPago(Pago pago, CancellationToken cancellationToken = default, bool mustBeLastPending = false)

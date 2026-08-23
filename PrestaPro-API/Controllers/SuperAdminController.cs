@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -27,7 +27,7 @@ public class SuperAdminController : ControllerBase
 
     private bool IsAuthorizedSuperAdmin()
     {
-        return _currentUser.IsAdmin || _currentUser.Rol.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase);
+        return _currentUser.Rol.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase);
     }
 
     [HttpGet("stats")]
@@ -111,6 +111,9 @@ public class SuperAdminController : ControllerBase
     [HttpPut("tenants/{id:int}/branding")]
     public async Task<IActionResult> UpdateBranding(int id, [FromBody] UpdateTenantBrandingDTO dto, CancellationToken cancellationToken)
     {
+        if (!IsAuthorizedSuperAdmin() && id != _currentUser.TenantId)
+            return Forbid();
+
         try
         {
             var ok = await _superAdminService.UpdateBrandingAsync(id, dto, cancellationToken);

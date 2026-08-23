@@ -30,6 +30,15 @@ import { printThermalReceipt } from '../utils/thermalPrinter';
 import { sendUpcomingDueReminder, sendOverdueNotice } from '../utils/whatsappUtils';
 import { useToast } from '../context/ToastContext';
 
+import { 
+  saveOfflineCollection, 
+  getOfflineCollections, 
+  deleteOfflineCollection, 
+  cacheRouteData, 
+  getCachedRouteData, 
+  OfflineCollectionRecord 
+} from '../utils/indexedDB';
+
 export function CollectionRoute() {
   const { addToast } = useToast();
   const queryClient = useQueryClient();
@@ -42,27 +51,30 @@ export function CollectionRoute() {
   const [paymentMethod, setPaymentMethod] = useState<number>(1); // 1: Efectivo
   const [notes, setNotes] = useState<string>('');
 
-  // Offline & GPS state
+  // Offline & GPS state con IndexedDB
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [gpsCoords, setGpsCoords] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
-  const [offlineQueue, setOfflineQueue] = useState<any[]>(() => {
-    try {
-      const saved = localStorage.getItem('presta_offline_collections');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [offlineQueue, setOfflineQueue] = useState<OfflineCollectionRecord[]>([]);
+
+  // Cargar cola desde IndexedDB al inicio
+  React.useEffect(() => {
+    getOfflineCollections().then(items => setOfflineQueue(items));
+  }, []);
 
   React.useEffect(() => {
-    const handleOnline = () => {
+    const handleOnline = async () => {
       setIsOnline(true);
-      addToast('Conexión online restablecida.', 'info');
+      addToast('Conexión online restablecida. Iniciando sincronización automática...', 'info');
+      // Sincronizar automáticamente en segundo plano
+      const pending = await getOfflineCollections();
+      if (pending.length > 0) {
+        handleSyncOfflineQueue();
+      }
     };
     const handleOffline = () => {
       setIsOnline(false);
-      addToast('Modo Offline activado. Los cobros se guardarán en el dispositivo.', 'warning');
+      addToast('Modo Offline activado. Los cobros se guardarán de forma segura en IndexedDB.', 'warning');
     };
 
     window.addEventListener('online', handleOnline);
@@ -97,7 +109,23 @@ export function CollectionRoute() {
 
   const { data: items = [], isLoading, refetch } = useQuery({
     queryKey: ['collectionRoute', selectedDate, selectedFrecuencia],
-    queryFn: () => getHojaDeRuta(selectedDate, selectedFrecuencia),
+    queryFn: async () => {
+      try {
+        const remoteData = await getHojaDeRuta(selectedDate, selectedFrecuencia);
+        // Cachear en IndexedDB para disponibilidad offline completa
+        await cacheRouteData(`route_${selectedDate}_${selectedFrecuencia || 'all'}`, remoteData);
+        return remoteData;
+      } catch (err) {
+        if (!navigator.onLine) {
+          const cached = await getCachedRouteData(`route_${selectedDate}_${selectedFrecuencia || 'all'}`);
+          if (cached) {
+            addToast('Cargando hoja de ruta desde memoria local (Offline).', 'info');
+            return cached;
+          }
+        }
+        throw err;
+      }
+    },
   });
 
   const cobroMutation = useMutation({
@@ -137,29 +165,27 @@ export function CollectionRoute() {
     setNotes(gpsCoords ? `[GPS: ${gpsCoords}] ` : '');
   };
 
-  const handleConfirmExpress = (e: React.FormEvent) => {
+  const handleConfirmExpress = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!expressModalItem || expressAmount <= 0) return;
 
     if (!navigator.onLine) {
-      // Guardar cobro en cola offline
-      const offlineItem = {
+      // Guardar cobro en cola IndexedDB
+      const saved = await saveOfflineCollection({
         idCuota: expressModalItem.idCuota,
+        idPrestamo: expressModalItem.idPrestamo,
+        dni: expressModalItem.dniPrestatario,
+        nombre: expressModalItem.nombrePrestatario,
         monto: expressAmount,
-        idMedioPago: paymentMethod,
-        observaciones: notes + ' [Modo Offline]',
-        timestamp: new Date().toISOString(),
-        nombreCliente: expressModalItem.nombrePrestatario,
-        dniCliente: expressModalItem.dniPrestatario,
-        nroCuota: expressModalItem.nroCuota,
-        idPrestamo: expressModalItem.idPrestamo
-      };
+        medioPago: paymentMethod,
+        observaciones: notes + (gpsCoords ? ` [GPS: ${gpsCoords}]` : '') + ' [Modo Offline]',
+        gpsCoords: gpsCoords || undefined
+      });
 
-      const updatedQueue = [...offlineQueue, offlineItem];
-      setOfflineQueue(updatedQueue);
-      localStorage.setItem('presta_offline_collections', JSON.stringify(updatedQueue));
+      const updated = await getOfflineCollections();
+      setOfflineQueue(updated);
 
-      addToast('✓ Cobro guardado localmente (Offline). Se sincronizará al recuperar red.', 'success');
+      addToast('✓ Cobro guardado en IndexedDB (Offline). Se sincronizará automáticamente al recuperar red.', 'success');
 
       // Impresión de comprobante offline
       printThermalReceipt({
@@ -182,36 +208,41 @@ export function CollectionRoute() {
       idCuota: expressModalItem.idCuota,
       monto: expressAmount,
       idMedioPago: paymentMethod,
-      observaciones: notes
+      observaciones: notes + (gpsCoords ? ` [GPS: ${gpsCoords}]` : '')
     });
   };
 
   const handleSyncOfflineQueue = async () => {
-    if (offlineQueue.length === 0) return;
+    const pending = await getOfflineCollections();
+    if (pending.length === 0) return;
     setIsSyncing(true);
     let successCount = 0;
 
-    for (const item of offlineQueue) {
+    for (const item of pending) {
       try {
         await registrarCobroExpress({
           idCuota: item.idCuota,
           monto: item.monto,
-          idMedioPago: item.idMedioPago,
+          idMedioPago: item.medioPago,
           observaciones: item.observaciones
         });
+        await deleteOfflineCollection(item.id);
         successCount++;
       } catch (err) {
-        console.error('Error sincronizando cobro:', err);
+        console.error('Error sincronizando cobro offline:', err);
       }
     }
 
-    setOfflineQueue([]);
-    localStorage.removeItem('presta_offline_collections');
+    const remaining = await getOfflineCollections();
+    setOfflineQueue(remaining);
     setIsSyncing(false);
-    addToast(`¡Sincronización completada! ${successCount} cobros impactados en el sistema.`, 'success');
-    queryClient.invalidateQueries({ queryKey: ['collectionRoute'] });
-    queryClient.invalidateQueries({ queryKey: ['loans'] });
-    queryClient.invalidateQueries({ queryKey: ['cajaResumen'] });
+    
+    if (successCount > 0) {
+      addToast(`¡Sincronización completada! ${successCount} cobros impactados en el servidor.`, 'success');
+      queryClient.invalidateQueries({ queryKey: ['collectionRoute'] });
+      queryClient.invalidateQueries({ queryKey: ['loans'] });
+      queryClient.invalidateQueries({ queryKey: ['cajaResumen'] });
+    }
   };
 
   const handleSavePromise = (e: React.FormEvent) => {

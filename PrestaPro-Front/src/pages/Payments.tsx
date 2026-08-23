@@ -16,6 +16,7 @@ import { useToast } from '../context/ToastContext';
 
 import { PaymentModal } from '../components/payments/PaymentModal';
 import { NewPaymentModal } from '../components/payments/NewPaymentModal';
+import { BankReconciliationModal } from '../components/payments/BankReconciliationModal';
 import { Cuota } from '../types';
 
 export function Payments() {
@@ -29,6 +30,7 @@ export function Payments() {
   const [confirmModal, setConfirmModal] = useState<{ isOpen: boolean; id?: number; newStatus?: string }>({ isOpen: false });
   const [isNewPaymentModalOpen, setIsNewPaymentModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isBankReconciliationOpen, setIsBankReconciliationOpen] = useState(false);
   const [selectedInstallment, setSelectedInstallment] = useState<Cuota | null>(null);
   const [selectedCurrency, setSelectedCurrency] = useState<string>('ARS');
 
@@ -90,18 +92,27 @@ export function Payments() {
   };
 
   const handleExportExcel = () => {
-    if (!payments) return;
+    if (!payments || payments.length === 0) {
+      addToast('No hay datos para exportar', 'warning');
+      return;
+    }
     
     const data = payments.map(payment => ({
-      ID: payment.idPago,
-      Cuota: payment.nroCuota,
-      Monto: payment.monto,
-      Fecha: payment.fecPago ? new Date(payment.fecPago).toLocaleDateString() : '-',
-      Medio: getPaymentMethodLabel(payment.medioPago),
-      Estado: payment.estado
+      'ID Pago': payment.idPago,
+      'Cliente': payment.nombreCliente ? `${payment.nombreCliente} ${payment.apellidoCliente || ''}` : '-',
+      'DNI Cliente': payment.dniCliente || '-',
+      'Nro Cuota': `#${payment.nroCuota}${payment.cantidadTotalCuotas ? ` de ${payment.cantidadTotalCuotas}` : ''}`,
+      'Monto Cobrado': payment.monto,
+      'Capital Imputado': payment.montoCapital || 0,
+      'Interés Compensatorio': payment.montoInteres || 0,
+      'Mora / Punitorios': payment.montoMora || 0,
+      'Fecha Cobro': payment.fecPago ? new Date(payment.fecPago).toLocaleDateString() : '-',
+      'Medio de Pago': getPaymentMethodLabel(payment.medioPago),
+      'Estado': payment.estado,
+      'Observaciones': payment.observaciones || ''
     }));
 
-    exportToExcel(data, 'Reporte_Pagos', 'Pagos');
+    exportToExcel(data, 'PrestaPro_Libro_Cobranzas', 'Cobranzas');
   };
 
   if (isLoading) {
@@ -135,6 +146,14 @@ export function Payments() {
           >
             <Plus className="h-5 w-5" />
             <span className="hidden sm:inline">Registrar Pago</span>
+          </button>
+          <button
+            onClick={() => setIsBankReconciliationOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-purple-600/10 hover:bg-purple-600/20 text-purple-400 rounded-lg transition-colors border border-purple-600/30"
+            title="Conciliación Bancaria Automática (Extracto CSV / CBU)"
+          >
+            <FileSpreadsheet className="h-5 w-5 text-purple-400" />
+            <span className="hidden md:inline">Conciliación Bancaria</span>
           </button>
           <button
             onClick={handleExportExcel}
@@ -368,6 +387,11 @@ export function Payments() {
         }}
         installment={selectedInstallment}
         currency={selectedCurrency}
+      />
+
+      <BankReconciliationModal
+        isOpen={isBankReconciliationOpen}
+        onClose={() => setIsBankReconciliationOpen(false)}
       />
     </div>
   );

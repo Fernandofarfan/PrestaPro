@@ -27,7 +27,7 @@ interface NotificationCenterModalProps {
 }
 
 export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = ({ isOpen, onClose }) => {
-  const { showToast } = useToast();
+  const { addToast } = useToast();
   const queryClient = useQueryClient();
 
   const { data: summary, isLoading, refetch } = useQuery<NotificationSummaryDTO>({
@@ -39,11 +39,11 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   const dispatchMutation = useMutation({
     mutationFn: dispatchAutomaticReminders,
     onSuccess: (res) => {
-      showToast(res.message || 'Recordatorios programados exitosamente', 'success');
+      addToast(res.message || 'Recordatorios programados exitosamente', 'success');
       refetch();
     },
     onError: () => {
-      showToast('Error al despachar recordatorios', 'error');
+      addToast('Error al despachar recordatorios', 'error');
     }
   });
 

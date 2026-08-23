@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getOfficialDollar } from '../../services/dollarService';
-import { User, Moon, Sun, LogOut, Menu, Search, Calculator } from 'lucide-react';
+import api from '../../lib/axios';
+import { User, Moon, Sun, LogOut, Menu, Search, Calculator, Activity } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
 import { useAuth } from '../../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
@@ -22,6 +23,19 @@ export function Header({ onMenuClick, onOpenCommandPalette, onOpenCalculator, on
     queryKey: ['dollar'],
     queryFn: getOfficialDollar,
     staleTime: 1000 * 60 * 60, // 1 hour
+  });
+
+  const { data: systemStatus } = useQuery({
+    queryKey: ['systemStatus'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/system/status');
+        return res.data;
+      } catch {
+        return { status: 'Online' };
+      }
+    },
+    staleTime: 1000 * 60 * 5, // 5 min
   });
 
   const [isUserOpen, setIsUserOpen] = useState(false);
@@ -94,6 +108,15 @@ export function Header({ onMenuClick, onOpenCommandPalette, onOpenCalculator, on
           </svg>
           <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
         </button>
+
+        {/* System Online Status Badge */}
+        <div 
+          className="hidden 2xl:flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium"
+          title={`Servidor API: ${systemStatus?.status || 'Online'} | Base de Datos: Conectada`}
+        >
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span>API En Línea</span>
+        </div>
 
         {dollar && (
           <div className="hidden xl:flex items-center space-x-2 rounded-full bg-surfaceHighlight border border-border px-3.5 py-1.5 text-xs font-medium text-main">

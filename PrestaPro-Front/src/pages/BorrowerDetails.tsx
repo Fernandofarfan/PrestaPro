@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getBorrowerByDni, updateBorrower, getBorrowerScoring } from '../services/borrowerService';
-import { getLoans } from '../services/loanService';
+import { getLoansByBorrowerDni } from '../services/loanService';
 import { getDocuments, uploadDocument, deleteDocument, downloadDocument, viewDocument } from '../services/documentService';
 import { evaluateRisk } from '../services/evaluationService';
 import { 
@@ -79,9 +79,10 @@ export function BorrowerDetails() {
     enabled: !!borrowerDni,
   });
 
-  const { data: loans } = useQuery({
-    queryKey: ['loans'],
-    queryFn: getLoans,
+  const { data: borrowerLoans = [] } = useQuery({
+    queryKey: ['loans', 'borrower', borrowerDni],
+    queryFn: () => getLoansByBorrowerDni(borrowerDni),
+    enabled: !!borrowerDni,
   });
 
   const { data: documents, isLoading: isLoadingDocs } = useQuery({
@@ -95,9 +96,6 @@ export function BorrowerDetails() {
     queryFn: () => getBorrowerScoring(borrowerDni),
     enabled: !!borrowerDni && activeTab === 'info',
   });
-
-  // Derived state
-  const borrowerLoans = loans?.filter(l => l.dniPrestatario === borrowerDni) || [];
 
   // Mutations
   const uploadMutation = useMutation({

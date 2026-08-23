@@ -87,3 +87,43 @@ export const sendPaymentConfirmation = (data: WhatsAppPaymentData) => {
   const url = createWhatsAppUrl(data.telefono, msg);
   window.open(url, '_blank');
 };
+
+/**
+ * Builds a payment request with instant checkout link
+ */
+export const sendPaymentLinkWhatsApp = (data: WhatsAppReminderData & { linkPago: string }) => {
+  const company = data.nombreEmpresa || 'PrestaPro';
+  const msg = `¡Hola *${data.nombreCliente}*! 💳 Desde *${company}* le compartimos el link de pago para su cuota *Nº ${data.nroCuota}* por *${formatCurrency(data.monto)}*:\n\n` +
+    `🔗 *Pagar Online aquí:* ${data.linkPago}\n\n` +
+    `Acepta débito, transferencias y dinero en cuenta. ¡Muchas gracias!`;
+
+  const url = createWhatsAppUrl(data.telefono, msg);
+  window.open(url, '_blank');
+};
+
+/**
+ * Generates an official Meta / WhatsApp Cloud API JSON payload for automated webhook/bot dispatching
+ */
+export const generateWhatsAppCloudApiPayload = (
+  templateName: 'recordatorio_vencimiento' | 'aviso_mora' | 'recibo_pago',
+  recipientPhone: string,
+  parameters: string[]
+) => {
+  return {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: formatWhatsAppNumber(recipientPhone),
+    type: 'template',
+    template: {
+      name: templateName,
+      language: { code: 'es_AR' },
+      components: [
+        {
+          type: 'body',
+          parameters: parameters.map(p => ({ type: 'text', text: p }))
+        }
+      ]
+    }
+  };
+};
+

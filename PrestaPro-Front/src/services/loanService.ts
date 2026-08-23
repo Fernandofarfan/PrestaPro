@@ -30,6 +30,11 @@ export const getLoans = async (): Promise<PrestamoDTO[]> => {
   return response.data;
 };
 
+export const getLoansByBorrowerDni = async (dni: number): Promise<PrestamoDTO[]> => {
+  const response = await api.get<PrestamoDTO[]>(`/loans/borrower/${dni}`);
+  return response.data;
+};
+
 export const getLoanById = async (id: number): Promise<PrestamoDTO> => {
   const response = await api.get(`/loans/${id}`);
   return response.data;
@@ -48,6 +53,26 @@ export const getLoansByFilter = async (filters: {
   if (filters.anio) params.append('anio', filters.anio.toString());
 
   const response = await api.get(`/loans/filter?${params.toString()}`);
+  return response.data;
+};
+
+export const getLoansPaged = async (filters: { 
+  nombre?: string; 
+  estado?: number; 
+  mesVto?: number; 
+  anio?: number;
+  pageNumber?: number;
+  pageSize?: number;
+}): Promise<{ items: PrestamoDTO[]; totalCount: number; totalPages: number; pageNumber: number; pageSize: number }> => {
+  const params = new URLSearchParams();
+  if (filters.nombre) params.append('nombre', filters.nombre);
+  if (filters.estado) params.append('estado', filters.estado.toString());
+  if (filters.mesVto) params.append('mesVto', filters.mesVto.toString());
+  if (filters.anio) params.append('anio', filters.anio.toString());
+  params.append('pageNumber', (filters.pageNumber || 1).toString());
+  params.append('pageSize', (filters.pageSize || 20).toString());
+
+  const response = await api.get(`/loans/paged?${params.toString()}`);
   return response.data;
 };
 

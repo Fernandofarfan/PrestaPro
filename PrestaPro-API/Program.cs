@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -243,6 +243,15 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.Append("X-Frame-Options", "SAMEORIGIN");
+    context.Response.Headers.Append("X-XSS-Protection", "1; mode=block");
+    context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
+    await next();
+});
+
 app.UseCors("AllowFrontend");
 app.UseExceptionHandler();
 app.UseMiddleware<IdempotencyMiddleware>();
@@ -251,6 +260,30 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHealthChecks("/health").AllowAnonymous();
+
+app.MapGet("/api/system/status", (PrestaProContext db, IWebHostEnvironment env) =>
+{
+    var canConnect = db.Database.CanConnect();
+    var provider = db.Database.ProviderName ?? "Unknown";
+    var memoryMb = Math.Round(GC.GetTotalMemory(false) / (1024.0 * 1024.0), 2);
+
+    return Results.Ok(new
+    {
+        status = canConnect ? "Healthy" : "Degraded",
+        database = new
+        {
+            connected = canConnect,
+            provider
+        },
+        system = new
+        {
+            environment = env.EnvironmentName,
+            memoryAllocatedMb = memoryMb,
+            serverUtcTime = DateTime.UtcNow,
+            version = "PrestaPro v2.0 Enterprise Financial Engine"
+        }
+    });
+}).AllowAnonymous();
 
 using (var scope = app.Services.CreateScope())
 {

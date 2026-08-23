@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace PrestaPro.DTOs
@@ -7,6 +7,36 @@ namespace PrestaPro.DTOs
     {
         public int Dni { get; set; }
         public string? Telefono { get; set; }
+        public string? CodigoOtp { get; set; }
+    }
+
+    public class PortalRequestOtpDTO
+    {
+        public int Dni { get; set; }
+        public string? Telefono { get; set; }
+    }
+
+    public class PortalVerifyOtpDTO
+    {
+        public int Dni { get; set; }
+        public string CodigoOtp { get; set; } = string.Empty;
+    }
+
+    public class SolicitarRenovacionDTO
+    {
+        public int Dni { get; set; }
+        public decimal MontoSolicitado { get; set; }
+        public int CantidadCuotasSugeridas { get; set; } = 12;
+        public string? Motivo { get; set; }
+        public string? TelefonoContacto { get; set; }
+    }
+
+    public class SolicitudRenovacionResponseDTO
+    {
+        public bool Success { get; set; }
+        public string Mensaje { get; set; } = string.Empty;
+        public int NumeroTicket { get; set; }
+        public DateTime FechaSolicitud { get; set; }
     }
 
     public class PortalBorrowerInfoDTO

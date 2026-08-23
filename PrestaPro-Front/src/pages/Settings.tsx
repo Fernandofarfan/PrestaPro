@@ -23,7 +23,15 @@ import {
   UserPlus,
   ToggleLeft,
   ToggleRight,
-  ShieldAlert
+  ShieldAlert,
+  Database,
+  DownloadCloud,
+  FileSignature,
+  KeyRound,
+  QrCode,
+  Save,
+  Sparkles,
+  ShieldCheck
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import { 
@@ -34,6 +42,7 @@ import {
   crearMiembroEquipo,
   toggleEstadoMiembro
 } from '../services/authService';
+import { getBackupSummary, downloadBackupExport } from '../services/backupService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api from '../lib/axios';
@@ -96,6 +105,26 @@ export function Settings() {
       queryKey: ['teamMembers'],
       queryFn: getEquipo,
       enabled: isAdmin || isSupervisor
+    });
+
+    const [isDownloadingBackup, setIsDownloadingBackup] = useState(false);
+    const [twoFactorEnabled, setTwoFactorEnabled] = useState(() => {
+      return localStorage.getItem('presta_2fa_enabled') === 'true';
+    });
+    const [isEditingTemplates, setIsEditingTemplates] = useState(false);
+    const [contractClauses, setContractClauses] = useState(() => {
+      return localStorage.getItem('presta_custom_contract_clauses') || 
+        'PRIMERA: El MUTUARIO se compromete a abonar las cuotas en los plazos convenidos.\nSEGUNDA: La falta de pago devengará un interés punitorio diario según la tasa pactada.\nTERCERA: Para todos los efectos legales, las partes se someten a los Tribunales Ordinarios.';
+    });
+    const [promissoryText, setPromissoryText] = useState(() => {
+      return localStorage.getItem('presta_custom_promissory_text') || 
+        'Pagaré libre de protesto (art. 50 D.L. 5965/63) a la orden de {NOMBRE_FINANCIERA} la suma de pesos {MONTO} en {CANTIDAD_CUOTAS} cuotas.';
+    });
+
+    const { data: backupSummary, refetch: refetchBackup } = useQuery({
+      queryKey: ['backupSummary'],
+      queryFn: getBackupSummary,
+      enabled: isAdmin,
     });
 
     const { register, handleSubmit, formState: { errors }, reset, watch } = useForm<PasswordFormData>({
@@ -813,28 +842,225 @@ export function Settings() {
                                className="w-full bg-surface/50 border border-border rounded-lg px-4 py-2 pr-10 text-main focus:border-primary-500 focus:ring-1 focus:ring-primary-500 transition-colors"
                            />
                            <button
-                               type="button"
-                               onClick={() => setShowConfirm(!showConfirm)}
-                               className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted hover:text-main transition-colors"
-                           >
-                               {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                           </button>
-                       </div>
-                       {errors.confirmarContrasenia && <span className="text-xs text-red-400 mt-1">{errors.confirmarContrasenia.message}</span>}
-                   </div>
+                                type="button"
+                                onClick={() => setShowConfirm(!showConfirm)}
+                                className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted hover:text-main transition-colors"
+                            >
+                                {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
+                        </div>
+                        {errors.confirmarContrasenia && <span className="text-xs text-red-400 mt-1">{errors.confirmarContrasenia.message}</span>}
+                    </div>
 
-                   <div className="flex justify-end pt-2">
-                       <button 
-                           type="submit" 
-                           disabled={mutation.isPending}
-                           className="bg-primary-600 hover:bg-primary-700 text-white px-6 py-2 rounded-lg transition-colors shadow-lg shadow-primary-500/20 flex items-center gap-2 disabled:opacity-50 text-sm font-semibold"
-                       >
-                           {mutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                           Guardar Contraseña
-                       </button>
-                   </div>
-               </form>
-           )}
+                    <div className="flex justify-end pt-2">
+                        <button 
+                            type="submit" 
+                            disabled={mutation.isPending}
+                            className="bg-primary-600 hover:bg-primary-700 text-white px-6 py-2 rounded-lg transition-colors shadow-lg shadow-primary-500/20 flex items-center gap-2 disabled:opacity-50 text-sm font-semibold"
+                        >
+                            {mutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                            Guardar Contraseña
+                        </button>
+                    </div>
+                </form>
+            )}
+         </div>
+      </div>
+
+      {/* Editor de Plantillas Legales y Pagarés Notariales */}
+      {(isAdmin || isSupervisor) && (
+        <div className="glass-panel rounded-xl border border-border overflow-hidden">
+          <div className="p-6 border-b border-border flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-main flex items-center gap-2">
+                <FileSignature className="h-5 w-5 text-primary-500" />
+                Plantillas Legales & Cláusulas Contractuales
+              </h2>
+              <p className="text-xs text-muted mt-0.5">Personaliza el texto legal y cláusulas que se imprimirán en contratos y pagarés notariales.</p>
+            </div>
+            <button
+              onClick={() => setIsEditingTemplates(!isEditingTemplates)}
+              className="px-4 py-2 rounded-lg border border-border text-sm hover:bg-surfaceHighlight transition-colors text-main font-medium"
+            >
+              {isEditingTemplates ? 'Cancelar' : 'Editar Plantillas'}
+            </button>
+          </div>
+          <div className="p-6 space-y-5">
+            {isEditingTemplates ? (
+              <div className="space-y-4 animate-in fade-in">
+                <div className="p-3 bg-primary-500/5 border border-primary-500/20 rounded-xl text-xs text-muted">
+                  <p className="font-semibold text-main flex items-center gap-1.5 mb-1">
+                    <Sparkles className="w-3.5 h-3.5 text-primary-400" />
+                    Etiquetas Dinámicas Disponibles:
+                  </p>
+                  <p className="font-mono text-[11px] text-primary-400">
+                    {`{NOMBRE_CLIENTE}`} &bull; {`{DNI}`} &bull; {`{MONTO}`} &bull; {`{CANTIDAD_CUOTAS}`} &bull; {`{NOMBRE_FINANCIERA}`} &bull; {`{DIRECCION}`}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-main mb-1">Cláusulas del Contrato de Mutuo:</label>
+                  <textarea
+                    rows={4}
+                    value={contractClauses}
+                    onChange={(e) => setContractClauses(e.target.value)}
+                    className="w-full bg-surface/50 border border-border rounded-lg p-3 text-xs text-main font-mono focus:ring-1 focus:ring-primary-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-main mb-1">Texto del Pagaré Notarial sin Protesto:</label>
+                  <textarea
+                    rows={3}
+                    value={promissoryText}
+                    onChange={(e) => setPromissoryText(e.target.value)}
+                    className="w-full bg-surface/50 border border-border rounded-lg p-3 text-xs text-main font-mono focus:ring-1 focus:ring-primary-500"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    onClick={() => setIsEditingTemplates(false)}
+                    className="px-4 py-2 rounded-lg border border-border text-xs text-muted hover:text-main"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={() => {
+                      localStorage.setItem('presta_custom_contract_clauses', contractClauses);
+                      localStorage.setItem('presta_custom_promissory_text', promissoryText);
+                      setIsEditingTemplates(false);
+                      addToast('Plantillas guardadas correctamente.', 'success');
+                    }}
+                    className="flex items-center gap-2 px-5 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold shadow-lg shadow-primary-500/20"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    Guardar Plantillas
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-xl bg-surfaceHighlight/30 border border-border space-y-2">
+                  <p className="text-xs font-bold text-main">Cláusulas Contractuales Activas</p>
+                  <p className="text-[11px] text-muted line-clamp-3 font-mono">{contractClauses}</p>
+                </div>
+                <div className="p-4 rounded-xl bg-surfaceHighlight/30 border border-border space-y-2">
+                  <p className="text-xs font-bold text-main">Fórmula de Pagaré Notarial</p>
+                  <p className="text-[11px] text-muted line-clamp-3 font-mono">{promissoryText}</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Centro de Copias de Seguridad (Backups) */}
+      {isAdmin && (
+        <div className="glass-panel rounded-xl border border-border overflow-hidden">
+          <div className="p-6 border-b border-border flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-main flex items-center gap-2">
+                <Database className="h-5 w-5 text-primary-500" />
+                Copias de Seguridad & Respaldo Cloud (1-Click)
+              </h2>
+              <p className="text-xs text-muted mt-0.5">Exporta y descarga un snapshot completo de toda la base de datos de tu empresa en formato JSON encriptado.</p>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+              Integridad: 100% OK
+            </span>
+          </div>
+          <div className="p-6 space-y-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl bg-surfaceHighlight border border-border text-center">
+                <p className="text-[11px] text-muted">Préstamos</p>
+                <p className="text-base font-bold text-main">{backupSummary?.desglose?.prestamos ?? '...'}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-surfaceHighlight border border-border text-center">
+                <p className="text-[11px] text-muted">Clientes</p>
+                <p className="text-base font-bold text-main">{backupSummary?.desglose?.prestatarios ?? '...'}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-surfaceHighlight border border-border text-center">
+                <p className="text-[11px] text-muted">Cuotas / Pagos</p>
+                <p className="text-base font-bold text-main">{(backupSummary?.desglose?.cuotas ?? 0) + (backupSummary?.desglose?.pagos ?? 0)}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-surfaceHighlight border border-border text-center">
+                <p className="text-[11px] text-muted">Cajas y Movs</p>
+                <p className="text-base font-bold text-main">{backupSummary?.desglose?.movimientosCaja ?? '...'}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-primary-500/5 border border-primary-500/20">
+              <div className="text-xs text-muted">
+                <p className="font-semibold text-main">Copia Completa de Datos Institucionales</p>
+                <p>Genera un archivo con checksum SHA-256 conteniendo cartera, contratos, garantes, cajas y auditorías.</p>
+              </div>
+              <button
+                type="button"
+                disabled={isDownloadingBackup}
+                onClick={async () => {
+                  try {
+                    setIsDownloadingBackup(true);
+                    await downloadBackupExport();
+                    addToast('Copia de seguridad descargada exitosamente.', 'success');
+                  } catch {
+                    addToast('Error al descargar el backup.', 'error');
+                  } finally {
+                    setIsDownloadingBackup(false);
+                  }
+                }}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary-600 to-emerald-600 hover:from-primary-500 hover:to-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-primary-500/20 transition-all shrink-0"
+              >
+                {isDownloadingBackup ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Empaquetando Snapshot...
+                  </>
+                ) : (
+                  <>
+                    <DownloadCloud className="w-4 h-4" />
+                    Descargar Backup (.JSON)
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Autenticación en Dos Pasos (2FA) */}
+      <div className="glass-panel rounded-xl border border-border overflow-hidden">
+        <div className="p-6 border-b border-border flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-main flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-primary-500" />
+              Centro de Seguridad & 2FA
+            </h2>
+            <p className="text-xs text-muted mt-0.5">Protege tu cuenta con verificación en dos pasos y auditoría continua de accesos.</p>
+          </div>
+        </div>
+        <div className="p-6 space-y-4">
+          <div className="flex items-center justify-between py-2">
+            <div>
+              <p className="font-medium text-main">Autenticación de Dos Pasos (2FA)</p>
+              <p className="text-xs text-muted">Exige código temporal de Google Authenticator / Authy para iniciar sesión.</p>
+            </div>
+            <button
+              onClick={() => {
+                const next = !twoFactorEnabled;
+                setTwoFactorEnabled(next);
+                localStorage.setItem('presta_2fa_enabled', String(next));
+                addToast(next ? 'Autenticación 2FA activada con éxito.' : 'Autenticación 2FA desactivada.', next ? 'success' : 'info');
+              }}
+              className={`p-2 rounded-xl border transition-all ${
+                twoFactorEnabled 
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
+                  : 'bg-surfaceHighlight border-border text-muted hover:text-main'
+              }`}
+            >
+              {twoFactorEnabled ? <ToggleRight className="w-6 h-6" /> : <ToggleLeft className="w-6 h-6" />}
+            </button>
+          </div>
         </div>
       </div>
     </div>

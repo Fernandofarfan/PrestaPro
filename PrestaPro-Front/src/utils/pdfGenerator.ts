@@ -4,8 +4,36 @@ import { PrestamoDTO, ResumenPrestamoDTO, Cuota, PagoOutputDTO, PrestatarioDTO, 
 import { formatCurrency, formatDate } from './formatters';
 import { getPaymentMethodLabel, getPaymentFrequencyLabel, getLoanStatusLabel } from '../types/enums';
 
-export const exportToPDF = (title: string, headers: string[], data: string[][], filename: string) => {
+export function hexToRgb(hex?: string): [number, number, number] {
+  if (!hex) {
+    try {
+      const stored = localStorage.getItem('prestamista');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed.colorPrimario) hex = parsed.colorPrimario;
+      }
+    } catch {}
+  }
+  if (!hex || !hex.startsWith('#')) return [16, 185, 129]; // Emerald #10b981 default
+  const cleanHex = hex.replace('#', '');
+  if (cleanHex.length === 3) {
+    const r = parseInt(cleanHex[0] + cleanHex[0], 16);
+    const g = parseInt(cleanHex[1] + cleanHex[1], 16);
+    const b = parseInt(cleanHex[2] + cleanHex[2], 16);
+    return [r || 16, g || 185, b || 129];
+  }
+  if (cleanHex.length === 6) {
+    const r = parseInt(cleanHex.substring(0, 2), 16);
+    const g = parseInt(cleanHex.substring(2, 4), 16);
+    const b = parseInt(cleanHex.substring(4, 6), 16);
+    return [isNaN(r) ? 16 : r, isNaN(g) ? 185 : g, isNaN(b) ? 129 : b];
+  }
+  return [16, 185, 129];
+}
+
+export const exportToPDF = (title: string, headers: string[], data: string[][], filename: string, brandColor?: string) => {
   const doc = new jsPDF();
+  const brandRgb = hexToRgb(brandColor);
 
   doc.setFontSize(18);
   doc.setTextColor(30, 41, 59);
@@ -19,7 +47,7 @@ export const exportToPDF = (title: string, headers: string[], data: string[][], 
     body: data,
     startY: 35,
     theme: 'grid',
-    headStyles: { fillColor: [124, 58, 237], textColor: 255, fontStyle: 'bold' },
+    headStyles: { fillColor: brandRgb, textColor: 255, fontStyle: 'bold' },
     styles: { fontSize: 8, cellPadding: 2.5 },
     alternateRowStyles: { fillColor: [248, 250, 252] }
   });
@@ -27,12 +55,13 @@ export const exportToPDF = (title: string, headers: string[], data: string[][], 
   doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
 };
 
-export const exportLoanDetailPDF = (loan: PrestamoDTO, summary: ResumenPrestamoDTO | undefined, installments: Cuota[]) => {
+export const exportLoanDetailPDF = (loan: PrestamoDTO, summary: ResumenPrestamoDTO | undefined, installments: Cuota[], lenderInfo?: Prestamista) => {
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.width;
+  const brandRgb = hexToRgb(lenderInfo?.colorPrimario);
 
   // Header
-  doc.setFillColor(124, 58, 237);
+  doc.setFillColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.rect(0, 0, pageWidth, 35, 'F');
   
   doc.setTextColor(255, 255, 255);
@@ -234,12 +263,14 @@ export const exportLoanContractPDF = (
   const sigWidth = 50;
   doc.setDrawColor(80);
   
+  const brandRgb = hexToRgb(lenderInfo?.colorPrimario);
+
   // Si hay firma digital manuscrita, la estampamos
   if (digitalSignatureUrl) {
     try {
       doc.addImage(digitalSignatureUrl, 'PNG', margin + 5, y - 18, sigWidth, 16);
       doc.setFontSize(6.5);
-      doc.setTextColor(124, 58, 237);
+      doc.setTextColor(brandRgb[0], brandRgb[1], brandRgb[2]);
       doc.text('✓ FIRMADO DIGITALMENTE', margin + 5 + (sigWidth / 2), y - 2, { align: 'center' });
     } catch (e) {
       console.warn('No se pudo estampar la imagen de la firma digital:', e);
@@ -290,6 +321,7 @@ export const exportPromissoryNotePDF = (
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a5' });
   const pageWidth = doc.internal.pageSize.width;
   const pageHeight = doc.internal.pageSize.height;
+  const brandRgb = hexToRgb(lenderInfo?.colorPrimario);
 
   const lenderName = lenderInfo?.nombreFantasia || `${lenderInfo?.nombre || ''} ${lenderInfo?.apellido || ''}`.trim() || 'EL ACREEDOR';
   const borrowerName = borrower ? `${borrower.nombre} ${borrower.apellido}` : loan.nombrePrestatario;
@@ -297,14 +329,14 @@ export const exportPromissoryNotePDF = (
   const borrowerAddress = borrower?.domicilio || 'Domicilio legal declarado';
 
   // Frame
-  doc.setDrawColor(124, 58, 237);
+  doc.setDrawColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.setLineWidth(1);
   doc.rect(6, 6, pageWidth - 12, pageHeight - 12);
   doc.setLineWidth(0.3);
   doc.rect(8, 8, pageWidth - 16, pageHeight - 16);
 
   // Title & Amount Header
-  doc.setFillColor(124, 58, 237);
+  doc.setFillColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.rect(10, 10, pageWidth - 20, 16, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(16);
@@ -317,9 +349,15 @@ export const exportPromissoryNotePDF = (
   // Body
   doc.setTextColor(30, 41, 59);
   doc.setFontSize(9.5);
-  doc.setFont("helvetica", "normal");
-
-  const textoPagare = `El día ${formatDate(loan.fec1erVto)} o a su presentación, PAGARÉ(MOS) solidariamente e incondicionalmente a la orden de ${lenderName}, en su domicilio de pago o donde se le requiera, la cantidad de ${formatCurrency(loan.montoOtorgado, loan.moneda)}, valor recibido en dinero a mi (nuestra) entera satisfacción.\n\nLa falta de pago a su debido vencimiento devengará los intereses compensatorios y punitorios pactados hasta el efectivo e íntegro pago, sin necesidad de protesto ni requerimiento judicial o extrajudicial previo (art. 50 D.L. 5965/63).`;
+  const customPromissory = localStorage.getItem('presta_custom_promissory_text');
+  const textoPagare = customPromissory
+    ? customPromissory
+        .replace(/{NOMBRE_FINANCIERA}/g, lenderName)
+        .replace(/{NOMBRE_CLIENTE}/g, borrowerName)
+        .replace(/{DNI}/g, borrowerDni)
+        .replace(/{MONTO}/g, formatCurrency(loan.montoOtorgado, loan.moneda))
+        .replace(/{CANTIDAD_CUOTAS}/g, loan.cantidadCtas?.toString() || '1')
+    : `El día ${formatDate(loan.fec1erVto)} o a su presentación, PAGARÉ(MOS) solidariamente e incondicionalmente a la orden de ${lenderName}, en su domicilio de pago o donde se le requiera, la cantidad de ${formatCurrency(loan.montoOtorgado, loan.moneda)}, valor recibido en dinero a mi (nuestra) entera satisfacción.\n\nLa falta de pago a su debido vencimiento devengará los intereses compensatorios y punitorios pactados hasta el efectivo e íntegro pago, sin necesidad de protesto ni requerimiento judicial o extrajudicial previo (art. 50 D.L. 5965/63).`;
 
   const splitText = doc.splitTextToSize(textoPagare, pageWidth - 28);
   doc.text(splitText, 14, 34);
@@ -348,7 +386,7 @@ export const exportPromissoryNotePDF = (
     try {
       doc.addImage(digitalSignatureUrl, 'PNG', sigX + 5, 76, sigWidth - 10, 16);
       doc.setFontSize(6);
-      doc.setTextColor(124, 58, 237);
+      doc.setTextColor(brandRgb[0], brandRgb[1], brandRgb[2]);
       doc.text('✓ FIRMA ELECTRÓNICA REGISTRADA', sigX + (sigWidth / 2), 92, { align: 'center' });
     } catch (e) {
       console.warn('Error estampando firma en pagaré:', e);
@@ -385,6 +423,7 @@ export const exportOfficialPaymentReceiptPDF = (
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
   const pageWidth = doc.internal.pageSize.width;
   const pageHeight = doc.internal.pageSize.height;
+  const brandRgb = hexToRgb(lenderInfo?.colorPrimario);
 
   const lenderName = lenderInfo?.nombreFantasia || `${lenderInfo?.nombre || ''} ${lenderInfo?.apellido || ''}`.trim() || 'PrestaPro';
   const lenderCuit = lenderInfo?.cuit ? `CUIT: ${lenderInfo.cuit}` : '';
@@ -395,7 +434,7 @@ export const exportOfficialPaymentReceiptPDF = (
   const clientDni = payment.dniCliente || borrower?.dni || loan?.dniPrestatario;
 
   // Header Box
-  doc.setFillColor(124, 58, 237);
+  doc.setFillColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.rect(0, 0, pageWidth, 28, 'F');
   
   doc.setTextColor(255, 255, 255);
@@ -423,7 +462,7 @@ export const exportOfficialPaymentReceiptPDF = (
     head: [['DATOS DEL CLIENTE', 'DETALLE DE LA OPERACIÓN']],
     body: [
       [`Nombre: ${clientName}\nDNI: ${clientDni || '---'}\nTeléfono: ${borrower?.telefono || '---'}`,
-       `Préstamo N°: #${loan?.idPrestamo || '---'}\nCuota Cobrada: Cuota #${payment.nroCuota}${payment.cantidadTotalCuotas ? ` de ${payment.cantidadTotalCuotas}` : ''}\nMedio de Pago: ${getPaymentMethodLabel(Number(payment.medioPago))}`]
+       `Préstamo N°: #${loan?.idPrestamo || '---'}\nCuota Cobrada: Cuota #${payment.nroCuota}${payment.cantidadTotalCuotas ? ` de ${payment.cantidadTotalCuotas}` : ''}\nMedio de Pago: ${getPaymentMethodLabel(payment.medioPago)}`]
     ],
     theme: 'grid',
     headStyles: { fillColor: [241, 245, 249], textColor: 0, fontStyle: 'bold', fontSize: 8 },
@@ -443,7 +482,7 @@ export const exportOfficialPaymentReceiptPDF = (
   doc.text('TOTAL COBRADO Y ACREDITADO', pageWidth / 2, amountY + 8, { align: 'center' });
 
   doc.setFontSize(18);
-  doc.setTextColor(124, 58, 237);
+  doc.setTextColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.text(formatCurrency(payment.monto, loan?.moneda || 'ARS'), pageWidth / 2, amountY + 20, { align: 'center' });
 
   doc.setFontSize(8.5);
@@ -473,15 +512,15 @@ export const exportOfficialPaymentReceiptPDF = (
   doc.setFont("helvetica", "normal");
   doc.text('Escanee el código QR para', 35, stampY + 8);
   doc.text('verificar la autenticidad en vivo', 35, stampY + 12);
-  doc.setTextColor(124, 58, 237);
+  doc.setTextColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.setFont("helvetica", "bold");
   doc.text(`ID: #${payment.idPago}`, 35, stampY + 17);
 
   // Verification Stamp (Right)
-  doc.setDrawColor(124, 58, 237);
+  doc.setDrawColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.setLineWidth(0.8);
   doc.roundedRect(pageWidth - 55, stampY, 42, 22, 2, 2);
-  doc.setTextColor(124, 58, 237);
+  doc.setTextColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.setFontSize(8);
   doc.setFont("helvetica", "bold");
   doc.text('COBRANZA VERIFICADA', pageWidth - 34, stampY + 8, { align: 'center' });
@@ -511,6 +550,7 @@ export const exportDebtFreeCertificatePDF = (
   const pageHeight = doc.internal.pageSize.height;
   const margin = 20;
   const contentWidth = pageWidth - (margin * 2);
+  const brandRgb = hexToRgb(lenderInfo?.colorPrimario);
 
   const lenderName = lenderInfo?.nombreFantasia || `${lenderInfo?.nombre || ''} ${lenderInfo?.apellido || ''}`.trim() || 'PrestaPro Entidad Financiera';
   const lenderCuit = lenderInfo?.cuit ? `CUIT: ${lenderInfo.cuit}` : 'CUIT: 30-XXXXXXXX-X';
@@ -520,7 +560,7 @@ export const exportDebtFreeCertificatePDF = (
   const certificateNumber = `CLD-${loan.idPrestamo?.toString().padStart(6, '0')}-${new Date().getFullYear()}`;
 
   // Formal Frame Borders
-  doc.setDrawColor(124, 58, 237);
+  doc.setDrawColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.setLineWidth(1.2);
   doc.rect(10, 10, pageWidth - 20, pageHeight - 20);
   doc.setLineWidth(0.4);
@@ -528,7 +568,7 @@ export const exportDebtFreeCertificatePDF = (
   doc.rect(13, 13, pageWidth - 26, pageHeight - 26);
 
   // Top Header Banner
-  doc.setFillColor(124, 58, 237);
+  doc.setFillColor(brandRgb[0], brandRgb[1], brandRgb[2]);
   doc.rect(14, 14, pageWidth - 28, 30, 'F');
 
   doc.setTextColor(255, 255, 255);
@@ -671,7 +711,12 @@ export const exportPaymentVoucherPDF = exportOfficialPaymentReceiptPDF;
 // ==========================================
 // 7. ACTA DIGITAL DE TRASPASO DE FONDOS A BÓVEDA
 // ==========================================
-export const exportActaEntregaBovedaPDF = (entrega: import('../types').EntregaBovedaDTO, lenderName: string = 'PrestaPro') => {
+export const exportActaEntregaBovedaPDF = (
+  entrega: import('../types').EntregaBovedaDTO, 
+  lenderName: string = 'PrestaPro',
+  collectorSignature?: string | null,
+  supervisorSignature?: string | null
+) => {
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.width;
   const pageHeight = doc.internal.pageSize.height;
@@ -792,6 +837,23 @@ export const exportActaEntregaBovedaPDF = (entrega: import('../types').EntregaBo
   // Signatures Section
   const sigY = pageHeight - 45;
   const colWidth = (pageWidth - 40) / 2;
+
+  // Render touch signatures if available
+  if (collectorSignature) {
+    try {
+      doc.addImage(collectorSignature, 'PNG', 14 + 10, sigY - 22, colWidth - 20, 20);
+    } catch {
+      // ignore image render error
+    }
+  }
+
+  if (supervisorSignature) {
+    try {
+      doc.addImage(supervisorSignature, 'PNG', pageWidth - 14 - colWidth + 10, sigY - 22, colWidth - 20, 20);
+    } catch {
+      // ignore image render error
+    }
+  }
 
   doc.setDrawColor(148, 163, 184);
   doc.line(14, sigY, 14 + colWidth, sigY);

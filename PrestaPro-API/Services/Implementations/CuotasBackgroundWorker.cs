@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,10 +47,11 @@ public class CuotasBackgroundWorker : BackgroundService
 
             var today = GetBusinessToday();
 
-            // Obtener cuotas pendientes cuyo vencimiento + días de gracia sea anterior a hoy
+            // Obtener cuotas pendientes cuyo vencimiento ya haya alcanzado la fecha de hoy
             var cuotasVencidas = await context.Cuotas
                 .Include(c => c.IdPrestamoNavigation)
                 .Where(c => c.IdEstado == (int)EstadoCuota.Pendiente &&
+                            c.FecVto <= today &&
                             c.IdPrestamoNavigation.IdEstado == (int)EstadoPrestamo.Activo)
                 .ToListAsync(stoppingToken);
 

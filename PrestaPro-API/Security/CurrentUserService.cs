@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 
@@ -46,7 +46,10 @@ public class CurrentUserService : ICurrentUserService
         get
         {
             var user = _httpContextAccessor.HttpContext?.User;
-            return user?.FindFirst(ClaimTypes.Role)?.Value ?? "Admin";
+            if (user?.Identity?.IsAuthenticated != true)
+                return "Guest";
+
+            return user.FindFirst(ClaimTypes.Role)?.Value ?? "Admin";
         }
     }
 

@@ -117,16 +117,39 @@ export function Loans() {
   };
 
   const handleExportExcel = () => {
-    if (!loans) return;
-    const data = loans.map(loan => ({
-      ID: loan.idPrestamo?.toString() || '-',
-      Cliente: loan.nombrePrestatario || '',
-      Monto: loan.montoOtorgado || 0,
-      Tasa: loan.tasaInteres || 0,
+    if (!loans || loans.length === 0) {
+      addToast('No hay datos para exportar', 'warning');
+      return;
+    }
+
+    const carteraData = loans.map(loan => ({
+      'ID Préstamo': loan.idPrestamo || '-',
+      'DNI Cliente': loan.dniPrestatario || '-',
+      'Cliente': loan.nombrePrestatario || '',
+      'Monto Otorgado': loan.montoOtorgado || 0,
+      'Saldo Restante': loan.saldoRestante || 0,
+      'Tasa Interés (%)': loan.tasaInteres || 0,
+      'Frecuencia': getPaymentFrequencyLabel(loan.frecuenciaPago || 1),
+      'Cantidad Cuotas': loan.cantidadCtas || 0,
       'Fecha Otorgamiento': loan.fechaOtorgamiento ? new Date(loan.fechaOtorgamiento).toLocaleDateString() : '-',
-      Estado: getLoanStatusLabel(loan.idEstado)
+      'Fecha 1er Vencimiento': loan.fec1erVto ? new Date(loan.fec1erVto).toLocaleDateString() : '-',
+      'Estado': getLoanStatusLabel(loan.idEstado)
     }));
-    exportToExcel(data, 'Reporte de Préstamos');
+
+    const totalColocado = loans.reduce((acc, l) => acc + (l.montoOtorgado || 0), 0);
+    const saldoPendienteTotal = loans.reduce((acc, l) => acc + (l.saldoRestante || 0), 0);
+    const activosCount = loans.filter(l => l.idEstado === 1).length;
+    const finalizadosCount = loans.filter(l => l.idEstado === 2).length;
+
+    const resumenData = [
+      { 'Métrica Financiera': 'Total Capital Otorgado / Colocado', 'Valor': totalColocado },
+      { 'Métrica Financiera': 'Saldo Capital Pendiente de Cobro', 'Valor': saldoPendienteTotal },
+      { 'Métrica Financiera': 'Total Operaciones Registradas', 'Valor': loans.length },
+      { 'Métrica Financiera': 'Créditos Activos en Cartera', 'Valor': activosCount },
+      { 'Métrica Financiera': 'Créditos 100% Cancelados / Finalizados', 'Valor': finalizadosCount }
+    ];
+
+    exportToExcel(carteraData, 'PrestaPro_Cartera_Creditos');
   };
 
   const handleFilterChange = (key: string, value: string | number) => {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -171,6 +171,38 @@ namespace PrestaPro.Tests
             Assert.NotNull(creado);
             Assert.True(creado.IdPrestamo > 0);
             Assert.Equal(33333333, creado.DniPrestatario);
+        }
+
+        [Fact]
+        public async Task GetPrestamosByDni_ReturnsOnlyLoansForSpecificBorrower()
+        {
+            var db = GetInMemoryContext("TestGetPrestamosByDniDb");
+
+            var prestatarioA = new Prestatario { Dni = 44444444, Nombre = "Ana", Apellido = "Lopez", IdPrestamista = 1, EsActivo = true };
+            var prestatarioB = new Prestatario { Dni = 55555555, Nombre = "Beto", Apellido = "Diaz", IdPrestamista = 1, EsActivo = true };
+            db.Prestatarios.AddRange(prestatarioA, prestatarioB);
+
+            var prestamoA1 = new Prestamo { IdPrestamo = 201, IdPrestamista = 1, DniPrestatario = 44444444, MontoOtorgado = 10000, IdEstado = 1 };
+            var prestamoA2 = new Prestamo { IdPrestamo = 202, IdPrestamista = 1, DniPrestatario = 44444444, MontoOtorgado = 15000, IdEstado = 1 };
+            var prestamoB1 = new Prestamo { IdPrestamo = 203, IdPrestamista = 1, DniPrestatario = 55555555, MontoOtorgado = 20000, IdEstado = 1 };
+            db.Prestamos.AddRange(prestamoA1, prestamoA2, prestamoB1);
+            await db.SaveChangesAsync();
+
+            var mockMapper = new Mock<IMapper>();
+            mockMapper.Setup(m => m.Map<List<PrestamoDTO>>(It.IsAny<List<Prestamo>>()))
+                      .Returns((List<Prestamo> src) => src.ConvertAll(p => new PrestamoDTO { IdPrestamo = p.IdPrestamo, DniPrestatario = p.DniPrestatario, NombrePrestatario = "Test" }));
+
+            var mockCalculadora = new Mock<ICalculadoraService>();
+            var mockPrestamista = new Mock<IPrestamistaService>();
+            var mockUser = new Mock<ICurrentUserService>();
+            mockUser.Setup(u => u.TenantId).Returns(1);
+
+            var service = new PrestamoService(db, mockMapper.Object, mockCalculadora.Object, mockPrestamista.Object, mockUser.Object);
+
+            var prestamosAna = await service.GetPrestamosByDni(44444444);
+
+            Assert.Equal(2, prestamosAna.Count);
+            Assert.All(prestamosAna, p => Assert.Equal(44444444, p.DniPrestatario));
         }
     }
 }

@@ -4,14 +4,39 @@
   "description": "Plataforma profesional para administración de créditos, cobranzas en calle y control de caja",
   "start_url": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#0B1120",
   "theme_color": "#7C3AED",
+  "categories": ["finance", "business", "productivity"],
   "icons": [
     {
       "src": "/favicon.svg",
       "sizes": "192x192 512x512",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Cobranzas en Ruta",
+      "short_name": "Cobranzas",
+      "description": "Abrir hoja de ruta de cobro del día",
+      "url": "/cobranzas-ruta",
+      "icons": [{ "src": "/favicon.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Caja y Tesorería",
+      "short_name": "Caja",
+      "description": "Consultar arqueo de caja y movimientos",
+      "url": "/caja",
+      "icons": [{ "src": "/favicon.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Nuevo Préstamo",
+      "short_name": "Nuevo Crédito",
+      "description": "Simular y otorgar nuevo crédito",
+      "url": "/loans/create",
+      "icons": [{ "src": "/favicon.svg", "sizes": "192x192" }]
     }
   ]
 }

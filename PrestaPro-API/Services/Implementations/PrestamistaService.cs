@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -49,6 +49,13 @@ namespace PrestaPro.Services.Implementations
 
             if (prestamista == null || !prestamista.EsActivo) return null;
 
+            // Verificar si la cuenta está temporalmente bloqueada por exceso de intentos
+            if (prestamista.BloqueadoHasta.HasValue && prestamista.BloqueadoHasta.Value > DateTime.UtcNow)
+            {
+                var minutosRestantes = (int)Math.Ceiling((prestamista.BloqueadoHasta.Value - DateTime.UtcNow).TotalMinutes);
+                throw new InvalidOperationException($"Cuenta bloqueada temporalmente por demasiados intentos fallidos. Intente nuevamente en {minutosRestantes} minuto(s).");
+            }
+
             bool isValid = false;
             try
             {
@@ -59,7 +66,24 @@ namespace PrestaPro.Services.Implementations
                 isValid = false;
             }
 
-            if (!isValid) return null;
+            if (!isValid)
+            {
+                prestamista.IntentosFallidos += 1;
+                if (prestamista.IntentosFallidos >= 5)
+                {
+                    prestamista.BloqueadoHasta = DateTime.UtcNow.AddMinutes(15);
+                }
+                await _context.SaveChangesAsync(cancellationToken);
+                return null;
+            }
+
+            // Inicio de sesión exitoso: reiniciar contador de fallos
+            if (prestamista.IntentosFallidos > 0 || prestamista.BloqueadoHasta.HasValue)
+            {
+                prestamista.IntentosFallidos = 0;
+                prestamista.BloqueadoHasta = null;
+                await _context.SaveChangesAsync(cancellationToken);
+            }
 
             return prestamista;
         }
@@ -272,6 +296,15 @@ namespace PrestaPro.Services.Implementations
                     throw new ArgumentException("La contraseña actual es incorrecta.");
 
                 prestamista.ContraseniaHash = PasswordHasher.Hash(dto.NuevaContrasenia);
+
+                // Revocar tokens de sesión activos por seguridad
+                var activeTokens = await _context.RefreshTokens
+                    .Where(r => r.PrestamistaId == prestamista.Id && r.RevokedAt == null)
+                    .ToListAsync(cancellationToken);
+                foreach (var tok in activeTokens)
+                {
+                    tok.RevokedAt = DateTime.UtcNow;
+                }
             }
 
             await _context.SaveChangesAsync(cancellationToken);
@@ -334,6 +367,15 @@ namespace PrestaPro.Services.Implementations
             prestamista.ContraseniaHash = PasswordHasher.Hash(nuevaContrasenia);
             prestamista.ResetPasswordToken = null;
             prestamista.ResetPasswordTokenExpiration = null;
+
+            // Revocar tokens de sesión activos por seguridad tras reset
+            var activeTokens = await _context.RefreshTokens
+                .Where(r => r.PrestamistaId == prestamista.Id && r.RevokedAt == null)
+                .ToListAsync(cancellationToken);
+            foreach (var tok in activeTokens)
+            {
+                tok.RevokedAt = DateTime.UtcNow;
+            }
 
             await _context.SaveChangesAsync(cancellationToken);
             return true;

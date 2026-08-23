@@ -4,6 +4,7 @@ import { recibirRendicionBoveda } from '../../services/cajaService';
 import { exportActaEntregaBovedaPDF } from '../../utils/pdfGenerator';
 import { formatCurrency } from '../../utils/formatters';
 import { ShieldCheck, Download, AlertCircle, Loader2, X, DollarSign, Smartphone } from 'lucide-react';
+import { SignaturePad } from '../ui/SignaturePad';
 
 interface Props {
   rendicion: RendicionCobradorDTO;
@@ -15,6 +16,8 @@ export const ActaEntregaModal: React.FC<Props> = ({ rendicion, onClose, onSucces
   const [montoEfectivo, setMontoEfectivo] = useState<number>(rendicion.totalEfectivo);
   const [montoDigital, setMontoDigital] = useState<number>(rendicion.totalDigital);
   const [observaciones, setObservaciones] = useState<string>('');
+  const [collectorSignature, setCollectorSignature] = useState<string | null>(null);
+  const [supervisorSignature, setSupervisorSignature] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,8 +38,8 @@ export const ActaEntregaModal: React.FC<Props> = ({ rendicion, onClose, onSucces
         observaciones: observaciones.trim() || undefined
       });
 
-      // Descargar automáticamente el Acta Oficial
-      exportActaEntregaBovedaPDF(entrega);
+      // Descargar automáticamente el Acta Oficial con las firmas incrustadas
+      exportActaEntregaBovedaPDF(entrega, 'PrestaPro', collectorSignature, supervisorSignature);
 
       onSuccess();
       onClose();
@@ -48,8 +51,8 @@ export const ActaEntregaModal: React.FC<Props> = ({ rendicion, onClose, onSucces
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-lg overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm animate-fadeIn overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-xl overflow-hidden flex flex-col my-8">
         {/* Header */}
         <div className="p-6 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -58,7 +61,7 @@ export const ActaEntregaModal: React.FC<Props> = ({ rendicion, onClose, onSucces
             </div>
             <div>
               <h3 className="text-lg font-bold text-white">Acta Digital de Traspaso a Bóveda</h3>
-              <p className="text-xs text-slate-400">Recepción oficial y descarga de fondos en custodia</p>
+              <p className="text-xs text-slate-400">Recepción oficial, firmas táctiles y descarga de custodia</p>
             </div>
           </div>
           <button 
@@ -70,7 +73,7 @@ export const ActaEntregaModal: React.FC<Props> = ({ rendicion, onClose, onSucces
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleConfirmarRecepcion} className="p-6 space-y-4">
+        <form onSubmit={handleConfirmarRecepcion} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
           {error && (
             <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 rounded-xl flex items-center gap-2 text-rose-600 dark:text-rose-400 text-sm">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -144,8 +147,27 @@ export const ActaEntregaModal: React.FC<Props> = ({ rendicion, onClose, onSucces
             />
           </div>
 
+          {/* Touch Signatures Section */}
+          <div className="space-y-3 pt-2">
+            <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+              Firmas Digitales Táctiles (Opcional)
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <SignaturePad
+                label={`Firma: ${rendicion.nombreCobrador}`}
+                onSignatureChange={setCollectorSignature}
+                height={100}
+              />
+              <SignaturePad
+                label="Firma: Supervisor Receptor"
+                onSignatureChange={setSupervisorSignature}
+                height={100}
+              />
+            </div>
+          </div>
+
           <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-xl text-xs text-amber-800 dark:text-amber-300">
-            Al confirmar, se generará el <strong>Acta de Traspaso con Hash Criptográfico SHA-256</strong> y el saldo del cobrador quedará descargado en cero.
+            Al confirmar, se generará el <strong>Acta de Traspaso con Hash Criptográfico SHA-256</strong> y las firmas incrustadas, y el saldo del cobrador quedará descargado en cero.
           </div>
 
           {/* Actions */}
@@ -180,3 +202,4 @@ export const ActaEntregaModal: React.FC<Props> = ({ rendicion, onClose, onSucces
     </div>
   );
 };
+

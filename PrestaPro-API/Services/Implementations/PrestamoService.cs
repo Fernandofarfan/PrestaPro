@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -43,6 +43,20 @@ namespace PrestaPro.Services.Implementations
                 .Where(p => p.IdPrestamista == _currentUser.TenantId)
                 .OrderByDescending(p => p.FechaOtorgamiento)
                 .ToListAsync(cancellationToken);
+            return _mapper.Map<List<PrestamoDTO>>(lista);
+        }
+
+        public async Task<List<PrestamoDTO>> GetPrestamosByDni(int dni, CancellationToken cancellationToken = default)
+        {
+            if (dni <= 0) return new List<PrestamoDTO>();
+
+            var lista = await _context.Prestamos
+                .Include(p => p.DniPrestatarioNavigation)
+                .Include(p => p.Cuota)
+                .Where(p => p.DniPrestatario == dni && p.IdPrestamista == _currentUser.TenantId)
+                .OrderByDescending(p => p.FechaOtorgamiento)
+                .ToListAsync(cancellationToken);
+
             return _mapper.Map<List<PrestamoDTO>>(lista);
         }
 
@@ -96,6 +110,54 @@ namespace PrestaPro.Services.Implementations
             return _mapper.Map<List<PrestamoDTO>>(resultado);
         }
 
+        public async Task<PagedResult<PrestamoDTO>> GetPrestamoPaginadoConFiltro(string? nombre, int? estado, int? mesVto, int? anio, int pageNumber = 1, int pageSize = 20, CancellationToken cancellationToken = default)
+        {
+            if (mesVto.HasValue && (mesVto.Value > 12 || mesVto.Value < 1))
+                throw new ArgumentException("El mes debe estar contenido entre 1 y 12");
+
+            pageNumber = Math.Max(1, pageNumber);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
+            var query = _context.Prestamos
+                .AsNoTracking()
+                .Include(p => p.DniPrestatarioNavigation)
+                .Include(p => p.Cuota)
+                .Where(p => p.IdPrestamista == _currentUser.TenantId)
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(nombre))
+            {
+                var terms = nombre.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                foreach (var term in terms)
+                {
+                    query = query.Where(p => 
+                        p.DniPrestatarioNavigation.Nombre.Contains(term) || 
+                        p.DniPrestatarioNavigation.Apellido.Contains(term) ||
+                        p.DniPrestatario.ToString().Contains(term));
+                }
+            }
+
+            if (estado.HasValue && estado.Value > 0)
+                query = query.Where(p => p.IdEstado == estado.Value);
+
+            if (mesVto.HasValue && anio.HasValue)
+            {
+                query = query.Where(p => p.Cuota.Any(c =>
+                    c.FecVto.Month == mesVto.Value &&
+                    c.FecVto.Year == anio.Value));
+            }
+
+            var totalCount = await query.CountAsync(cancellationToken);
+            var items = await query
+                .OrderByDescending(p => p.FechaOtorgamiento)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+
+            var dtos = _mapper.Map<List<PrestamoDTO>>(items);
+            return new PagedResult<PrestamoDTO>(dtos, totalCount, pageNumber, pageSize);
+        }
+
         public async Task<PrestamoDTO> PostPrestamo(PrestamoDTO nvoPrestamo, CancellationToken cancellationToken = default)
         {
             if (nvoPrestamo.MontoOtorgado <= 0)
@@ -133,6 +195,24 @@ namespace PrestaPro.Services.Implementations
             entidad.TasaMoraDiaria = prestamistaEntity?.TasaMoraDiaria ?? 1.0m;
             entidad.DiasGracia = prestamistaEntity?.DiasGracia ?? 0;
 
+            // Validación de Límites de Uso según Plan SaaS
+            var plan = prestamistaEntity?.PlanSuscripcion ?? "Starter";
+            var activosActuales = await _context.Prestamos
+                .CountAsync(p => p.IdPrestamista == tenantId && p.IdEstado == 1, cancellationToken);
+
+            int limiteMaximo = plan.ToLower() switch
+            {
+                "starter" or "demo" or "basico" => 50,
+                "pro" or "profesional" => 300,
+                "enterprise" or "corporativo" => int.MaxValue,
+                _ => 50
+            };
+
+            if (activosActuales >= limiteMaximo)
+            {
+                throw new InvalidOperationException($"Ha alcanzado el límite máximo de {limiteMaximo} créditos activos para el plan '{plan}'. Actualice su suscripción a Profesional o Enterprise para continuar otorgando préstamos.");
+            }
+
             if (entidad.FrecuenciaPago <= 0) entidad.FrecuenciaPago = 1;
 
             entidad.FechaFinEstimada = entidad.FrecuenciaPago switch
@@ -166,6 +246,7 @@ namespace PrestaPro.Services.Implementations
 
             entidad.Cuota ??= new List<Cuota>();
             GenerarCuotas(entidad);
+            entidad.SaldoRestante = entidad.Cuota.Sum(c => c.Monto);
 
             _context.Prestamos.Add(entidad);
             await _context.SaveChangesAsync(cancellationToken);
@@ -330,7 +411,7 @@ namespace PrestaPro.Services.Implementations
             var cuotasPendientes = prestamo.Cuota.Where(c => c.IdEstado == 1 || c.IdEstado == 3).ToList();
             var cuotasVencidas = cuotasPendientes.Where(c => c.FecVto.Date < DateTime.Today).ToList();
 
-            decimal capitalPendiente = cuotasPendientes.Sum(c => c.SaldoPendiente ?? c.Monto - (c.Interes ?? 0));
+            decimal capitalPendiente = cuotasPendientes.Sum(c => (c.SaldoPendiente ?? c.Monto) - (c.Interes ?? 0));
             decimal interesesPendientes = cuotasPendientes.Sum(c => c.Interes ?? 0);
             decimal moraAcumulada = 0;
 
@@ -408,6 +489,7 @@ namespace PrestaPro.Services.Implementations
                 };
 
                 GenerarCuotas(nuevoPrestamo);
+                nuevoPrestamo.SaldoRestante = nuevoPrestamo.Cuota.Sum(c => c.Monto);
 
                 _context.Prestamos.Add(nuevoPrestamo);
                 await _context.SaveChangesAsync(cancellationToken);

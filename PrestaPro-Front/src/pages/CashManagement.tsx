@@ -88,7 +88,7 @@ export function CashManagement() {
 
   const { data: movimientos, isLoading: isLoadingMovimientos } = useQuery({
     queryKey: ['movimientosCaja', selectedDate, filterTipo],
-    queryFn: () => getMovimientosCaja(undefined, undefined, filterTipo)
+    queryFn: () => getMovimientosCaja(selectedDate, selectedDate, filterTipo)
   });
 
   const { data: cierres, isLoading: isLoadingCierres } = useQuery({
@@ -783,12 +783,35 @@ export function CashManagement() {
 
               <div>
                 <label className="block text-xs font-semibold text-muted uppercase mb-1">
+                  Categoría de Gasto Rápida
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {['Alquiler', 'Servicios', 'Sueldos', 'Viáticos', 'Publicidad', 'Insumos', 'Retiro Socio'].map((cat) => (
+                    <button
+                      type="button"
+                      key={cat}
+                      onClick={() => {
+                        const current = formData.concepto.replace(/^\[.*?\]\s*/, '');
+                        setFormData({
+                          ...formData,
+                          tipo: cat === 'Retiro Socio' ? 'Egreso' : formData.tipo,
+                          concepto: `[${cat}] ${current}`.trim()
+                        });
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-surfaceHighlight hover:bg-primary-500/20 hover:text-primary-400 border border-border transition-all"
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="block text-xs font-semibold text-muted uppercase mb-1">
                   Concepto / Motivo
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ej. Pago de alquiler de oficina, librería..."
+                  placeholder="Ej. [Alquiler] Pago de alquiler de oficina central..."
                   value={formData.concepto}
                   onChange={(e) => setFormData({ ...formData, concepto: e.target.value })}
                   className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main text-sm focus:outline-none focus:border-primary-500"

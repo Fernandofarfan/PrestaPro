@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using PrestaPro.Controllers;
 using PrestaPro.DTOs;
@@ -156,7 +156,7 @@ public class CalculadoraService : ICalculadoraService
         var tasaPeriodica = ObtenerTasaPeriodica(entry.InteresMensual, entry.FrecuenciaPago);
         var interesTotal = entry.MontoPrestamo * (tasaPeriodica / 100m) * entry.CantidadCuotas;
         var totalAPagar = entry.MontoPrestamo + interesTotal;
-        var montoCuota = Math.Round(totalAPagar / entry.CantidadCuotas, 0, MidpointRounding.AwayFromZero);
+        var montoCuota = Math.Round(totalAPagar / entry.CantidadCuotas, 2, MidpointRounding.AwayFromZero);
         totalAPagar = montoCuota * entry.CantidadCuotas;
 
         var resultado = new SimulacionPrestamoOutputDTO
@@ -172,8 +172,8 @@ public class CalculadoraService : ICalculadoraService
         for (int i = 1; i <= entry.CantidadCuotas; i++)
         {
             decimal capitalRound = (i == entry.CantidadCuotas)
-                ? saldoRestante
-                : Math.Round(capitalPorCuota, 0, MidpointRounding.AwayFromZero);
+                ? Math.Round(saldoRestante, 2, MidpointRounding.AwayFromZero)
+                : Math.Round(capitalPorCuota, 2, MidpointRounding.AwayFromZero);
 
             saldoRestante -= capitalRound;
 
@@ -182,8 +182,8 @@ public class CalculadoraService : ICalculadoraService
                 NumeroCuota = i,
                 Monto = montoCuota,
                 Capital = capitalRound,
-                Interes = Math.Round(interesPorCuota, 0, MidpointRounding.AwayFromZero),
-                SaldoRestante = saldoRestante > 0 ? saldoRestante : 0,
+                Interes = Math.Round(interesPorCuota, 2, MidpointRounding.AwayFromZero),
+                SaldoRestante = saldoRestante > 0 ? Math.Round(saldoRestante, 2, MidpointRounding.AwayFromZero) : 0,
                 FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, i, entry.FrecuenciaPago, entry.ExcluirDomingos, entry.ExcluirFeriados)
             });
         }
@@ -200,25 +200,25 @@ public class CalculadoraService : ICalculadoraService
         decimal cuota;
         if (i == 0)
         {
-            cuota = Math.Round(entry.MontoPrestamo / n, 0, MidpointRounding.AwayFromZero);
+            cuota = Math.Round(entry.MontoPrestamo / n, 2, MidpointRounding.AwayFromZero);
         }
         else
         {
             var factor = Math.Pow(1 + i, n);
             var cuotaDouble = P * (i * factor) / (factor - 1);
-            cuota = Math.Round((decimal)cuotaDouble, 0, MidpointRounding.AwayFromZero);
+            cuota = Math.Round((decimal)cuotaDouble, 2, MidpointRounding.AwayFromZero);
         }
 
         var resultado = new SimulacionPrestamoOutputDTO
         {
             MontoCuota = cuota,
-            TotalAPagar = cuota * n
+            TotalAPagar = Math.Round(cuota * n, 2, MidpointRounding.AwayFromZero)
         };
 
         var saldo = entry.MontoPrestamo;
         for (int k = 1; k <= n; k++)
         {
-            var interes = Math.Round(saldo * (tasaPeriodica / 100m), 0, MidpointRounding.AwayFromZero);
+            var interes = Math.Round(saldo * (tasaPeriodica / 100m), 2, MidpointRounding.AwayFromZero);
             var capital = cuota - interes;
 
             if (k == n)
@@ -232,15 +232,15 @@ public class CalculadoraService : ICalculadoraService
             resultado.DetalleCuotas.Add(new CuotaSimuladaDTO
             {
                 NumeroCuota = k,
-                Monto = cuota,
-                Capital = capital,
-                Interes = interes,
-                SaldoRestante = saldo > 0 ? saldo : 0,
+                Monto = Math.Round(cuota, 2, MidpointRounding.AwayFromZero),
+                Capital = Math.Round(capital, 2, MidpointRounding.AwayFromZero),
+                Interes = Math.Round(interes, 2, MidpointRounding.AwayFromZero),
+                SaldoRestante = saldo > 0 ? Math.Round(saldo, 2, MidpointRounding.AwayFromZero) : 0,
                 FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago, entry.ExcluirDomingos, entry.ExcluirFeriados)
             });
         }
 
-        resultado.TotalAPagar = resultado.DetalleCuotas.Sum(c => c.Monto);
+        resultado.TotalAPagar = Math.Round(resultado.DetalleCuotas.Sum(c => c.Monto), 2, MidpointRounding.AwayFromZero);
         return resultado;
     }
 
@@ -248,7 +248,7 @@ public class CalculadoraService : ICalculadoraService
     {
         var tasaPeriodica = ObtenerTasaPeriodica(entry.InteresMensual, entry.FrecuenciaPago);
         var n = entry.CantidadCuotas;
-        var amortizacionConstante = Math.Round(entry.MontoPrestamo / n, 0, MidpointRounding.AwayFromZero);
+        var amortizacionConstante = Math.Round(entry.MontoPrestamo / n, 2, MidpointRounding.AwayFromZero);
         var saldo = entry.MontoPrestamo;
 
         var resultado = new SimulacionPrestamoOutputDTO
@@ -259,7 +259,7 @@ public class CalculadoraService : ICalculadoraService
 
         for (int k = 1; k <= n; k++)
         {
-            var interes = Math.Round(saldo * (tasaPeriodica / 100m), 0, MidpointRounding.AwayFromZero);
+            var interes = Math.Round(saldo * (tasaPeriodica / 100m), 2, MidpointRounding.AwayFromZero);
             var capital = amortizacionConstante;
 
             if (k == n)
@@ -274,14 +274,15 @@ public class CalculadoraService : ICalculadoraService
             resultado.DetalleCuotas.Add(new CuotaSimuladaDTO
             {
                 NumeroCuota = k,
-                Monto = cuota,
-                Capital = capital,
-                Interes = interes,
-                SaldoRestante = saldo > 0 ? saldo : 0,
+                Monto = Math.Round(cuota, 2, MidpointRounding.AwayFromZero),
+                Capital = Math.Round(capital, 2, MidpointRounding.AwayFromZero),
+                Interes = Math.Round(interes, 2, MidpointRounding.AwayFromZero),
+                SaldoRestante = saldo > 0 ? Math.Round(saldo, 2, MidpointRounding.AwayFromZero) : 0,
                 FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago, entry.ExcluirDomingos, entry.ExcluirFeriados)
             });
         }
 
+        resultado.TotalAPagar = Math.Round(resultado.TotalAPagar, 2, MidpointRounding.AwayFromZero);
         resultado.MontoCuota = resultado.DetalleCuotas.First().Monto;
         return resultado;
     }
@@ -290,7 +291,7 @@ public class CalculadoraService : ICalculadoraService
     {
         var tasaPeriodica = ObtenerTasaPeriodica(entry.InteresMensual, entry.FrecuenciaPago);
         var n = entry.CantidadCuotas;
-        var interesConstante = Math.Round(entry.MontoPrestamo * (tasaPeriodica / 100m), 0, MidpointRounding.AwayFromZero);
+        var interesConstante = Math.Round(entry.MontoPrestamo * (tasaPeriodica / 100m), 2, MidpointRounding.AwayFromZero);
         var saldo = entry.MontoPrestamo;
 
         var resultado = new SimulacionPrestamoOutputDTO
@@ -317,14 +318,15 @@ public class CalculadoraService : ICalculadoraService
             resultado.DetalleCuotas.Add(new CuotaSimuladaDTO
             {
                 NumeroCuota = k,
-                Monto = cuota,
-                Capital = capital,
-                Interes = interes,
-                SaldoRestante = saldo > 0 ? saldo : 0,
+                Monto = Math.Round(cuota, 2, MidpointRounding.AwayFromZero),
+                Capital = Math.Round(capital, 2, MidpointRounding.AwayFromZero),
+                Interes = Math.Round(interes, 2, MidpointRounding.AwayFromZero),
+                SaldoRestante = saldo > 0 ? Math.Round(saldo, 2, MidpointRounding.AwayFromZero) : 0,
                 FechaVencimiento = CalcularFechaVencimiento(entry.FechaInicio, k, entry.FrecuenciaPago, entry.ExcluirDomingos, entry.ExcluirFeriados)
             });
         }
 
+        resultado.TotalAPagar = Math.Round(resultado.TotalAPagar, 2, MidpointRounding.AwayFromZero);
         return resultado;
     }
 }

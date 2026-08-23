@@ -21,10 +21,11 @@ export enum PaymentFrequency {
 }
 
 export enum PaymentMethod {
-  Transfer = 1,
-  Cash = 2,
-  CashUSD = 3,
-  TransferUSD = 4
+  Cash = 1,
+  Transfer = 2,
+  Deposit = 3,
+  CashUSD = 4,
+  TransferUSD = 5
 }
 
 export const getLoanStatusLabel = (status: LoanStatus | number) => {
@@ -58,12 +59,23 @@ export const getPaymentFrequencyLabel = (freq: PaymentFrequency | number) => {
   }
 };
 
-export const getPaymentMethodLabel = (method: PaymentMethod | number) => {
+export const getPaymentMethodLabel = (method: PaymentMethod | number | string | undefined | null) => {
+  if (!method && method !== 0) return 'Efectivo';
+  
+  if (typeof method === 'string') {
+    const trimmed = method.trim();
+    if (isNaN(Number(trimmed))) {
+      return trimmed;
+    }
+    method = Number(trimmed);
+  }
+
   switch (method) {
-    case PaymentMethod.Transfer: return 'Transferencia';
     case PaymentMethod.Cash: return 'Efectivo';
+    case PaymentMethod.Transfer: return 'Transferencia';
+    case PaymentMethod.Deposit: return 'Depósito Bancario';
     case PaymentMethod.CashUSD: return 'Efectivo USD';
     case PaymentMethod.TransferUSD: return 'Transferencia USD';
-    default: return `Medio: ${method}`;
+    default: return String(method);
   }
 };

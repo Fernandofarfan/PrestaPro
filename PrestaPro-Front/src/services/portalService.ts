@@ -33,8 +33,38 @@ export interface PortalBorrowerInfo {
   prestamos: PortalLoan[];
 }
 
-export const getBorrowerAccount = async (dni: number, telefono?: string): Promise<PortalBorrowerInfo> => {
-  const response = await api.post<PortalBorrowerInfo>('/portal/login', { dni, telefono });
+export interface SolicitarRenovacionRequest {
+  dni: number;
+  montoSolicitado: number;
+  cantidadCuotasSugeridas: number;
+  motivo?: string;
+  telefonoContacto?: string;
+}
+
+export interface SolicitudRenovacionResponse {
+  success: boolean;
+  mensaje: string;
+  numeroTicket: number;
+  fechaSolicitud: string;
+}
+
+export const getBorrowerAccount = async (dni: number, telefono?: string, codigoOtp?: string): Promise<PortalBorrowerInfo> => {
+  const response = await api.post<PortalBorrowerInfo>('/portal/login', { dni, telefono, codigoOtp });
+  return response.data;
+};
+
+export const requestOtp = async (dni: number, telefono?: string): Promise<{ message: string; demoOtp?: string }> => {
+  const response = await api.post('/portal/request-otp', { dni, telefono });
+  return response.data;
+};
+
+export const verifyOtp = async (dni: number, codigoOtp: string): Promise<boolean> => {
+  const response = await api.post('/portal/verify-otp', { dni, codigoOtp });
+  return response.data.valid;
+};
+
+export const solicitarRenovacionCredito = async (dto: SolicitarRenovacionRequest): Promise<SolicitudRenovacionResponse> => {
+  const response = await api.post<SolicitudRenovacionResponse>('/portal/solicitar-renovacion', dto);
   return response.data;
 };
 

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Threading.Tasks;
 using AutoMapper;
@@ -9,6 +9,7 @@ using PrestaPro.Models;
 using PrestaPro.Profiles;
 using PrestaPro.Security;
 using PrestaPro.Services.Implementations;
+using PrestaPro.Services.Interfaces;
 using Xunit;
 
 namespace PrestaPro.Tests;
@@ -183,4 +184,92 @@ public class EnterpriseFeaturesTests
             });
         });
     }
+
+    [Fact]
+    public async Task PostPrestamo_ThrowsInvalidOperationException_WhenPlanLimitExceeded()
+    {
+        using var db = GetInMemoryContext("TestPlanLimits");
+        var mockUser = new Mock<ICurrentUserService>();
+        mockUser.Setup(u => u.PrestamistaId).Returns(1);
+        mockUser.Setup(u => u.EmpresaId).Returns(1);
+        mockUser.Setup(u => u.TenantId).Returns(1);
+
+        var prestamista = new Prestamista
+        {
+            Id = 1,
+            Nombre = "Financiera",
+            Apellido = "S.A.",
+            Usuario = "admin",
+            ContraseniaHash = "h",
+            PlanSuscripcion = "Starter" // Límite: 50 créditos
+        };
+        db.Prestamistas.Add(prestamista);
+
+        db.Prestatarios.Add(new Prestatario
+        {
+            Dni = 12345678,
+            Nombre = "Juan",
+            Apellido = "Perez",
+            IdPrestamista = 1
+        });
+
+        // Insertar 50 préstamos activos ya existentes
+        for (int i = 1; i <= 50; i++)
+        {
+            db.Prestamos.Add(new Prestamo
+            {
+                IdPrestamo = i,
+                IdPrestamista = 1,
+                DniPrestatario = 12345678,
+                MontoOtorgado = 10000,
+                SaldoRestante = 10000,
+                CantidadCtas = 1,
+                IdEstado = 1, // Activo
+                FechaOtorgamiento = DateTime.Today
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var mockMapper = new Mock<IMapper>();
+        mockMapper.Setup(m => m.Map<Prestamo>(It.IsAny<PrestamoDTO>())).Returns((PrestamoDTO dto) => new Prestamo
+        {
+            DniPrestatario = dto.DniPrestatario,
+            MontoOtorgado = dto.MontoOtorgado,
+            CantidadCtas = dto.CantidadCtas,
+            TasaInteres = dto.TasaInteres,
+            IdSistAmortizacion = dto.IdSistAmortizacion,
+            FrecuenciaPago = dto.FrecuenciaPago,
+            IdEstado = dto.IdEstado,
+            FechaOtorgamiento = dto.FechaOtorgamiento,
+            Fec1erVto = dto.Fec1erVto
+        });
+
+        var mockPrestamistaService = new Mock<IPrestamistaService>();
+        mockPrestamistaService.Setup(s => s.ObtenerIdUsuarioLogueado(default)).ReturnsAsync(1);
+
+        var service = new PrestamoService(db, mockMapper.Object, new CalculadoraService(), mockPrestamistaService.Object, mockUser.Object);
+
+        // El crédito número 51 debe ser rechazado por límite de plan
+        var nuevoCredito = new PrestamoDTO
+        {
+            DniPrestatario = 12345678,
+            NombrePrestatario = "Juan Perez",
+            MontoOtorgado = 15000,
+            CantidadCtas = 3,
+            TasaInteres = 5,
+            IdSistAmortizacion = 1,
+            FrecuenciaPago = 1,
+            IdEstado = 1,
+            FechaOtorgamiento = DateTime.Today,
+            Fec1erVto = DateTime.Today.AddMonths(1)
+        };
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await service.PostPrestamo(nuevoCredito);
+        });
+
+        Assert.Contains("límite máximo de 50 créditos", ex.Message);
+    }
 }
+

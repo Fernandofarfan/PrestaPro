@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using PrestaPro.Models;
 using PrestaPro.Security;
 
@@ -64,35 +64,82 @@ namespace PrestaPro.Data
             SeedGarantes(context);
             SeedPrestatarios(context);
             SeedPrestamos(context);
+            SeedCajaYNotificaciones(context);
         }
 
         private static void SeedUsers(PrestaProContext context)
         {
-            if (!context.Prestamistas.Any(p => p.Usuario == "demo"))
+            var demoUser = context.Prestamistas.FirstOrDefault(p => p.Usuario == "demo");
+            if (demoUser == null)
             {
-                context.Prestamistas.Add(new Prestamista
+                demoUser = new Prestamista
                 {
                     Usuario = "demo",
                     ContraseniaHash = PasswordHasher.Hash("Password123!"),
-                    Nombre = "Usuario",
-                    Apellido = "Demo",
+                    Nombre = "Fernando",
+                    Apellido = "Farfán",
                     Correo = "demo@prestapro.com",
+                    NombreFantasia = "PrestaPro Créditos & Finanzas",
+                    Cuit = "30-71829384-9",
+                    Direccion = "Av. Corrientes 1250, Piso 4, CABA",
+                    Telefono = "+54 11 4321-8899",
+                    TasaMoraDiaria = 1.0m,
+                    DiasGracia = 3,
+                    PoliticaCobranza = "Interés diario del 1.0% aplicable pasados 3 días de gracia.",
+                    PlanSuscripcion = "Enterprise",
+                    EstadoSuscripcion = "Activo",
+                    FechaVencimientoSuscripcion = DateTime.UtcNow.AddYears(2),
+                    LimiteCreditosActivos = 1000,
+                    LimiteEfectivoCobrador = 500000m,
                     EsActivo = true
-                });
+                };
+                context.Prestamistas.Add(demoUser);
+            }
+            else
+            {
+                demoUser.NombreFantasia ??= "PrestaPro Créditos & Finanzas";
+                demoUser.Cuit ??= "30-71829384-9";
+                demoUser.Direccion ??= "Av. Corrientes 1250, Piso 4, CABA";
+                demoUser.Telefono ??= "+54 11 4321-8899";
+                demoUser.PlanSuscripcion ??= "Enterprise";
+                demoUser.EstadoSuscripcion ??= "Activo";
             }
 
-            if (!context.Prestamistas.Any(p => p.Usuario == "admin"))
+            var adminUser = context.Prestamistas.FirstOrDefault(p => p.Usuario == "admin");
+            if (adminUser == null)
             {
-                context.Prestamistas.Add(new Prestamista
+                adminUser = new Prestamista
                 {
                     Usuario = "admin",
                     ContraseniaHash = PasswordHasher.Hash("Password123!"),
-                    Nombre = "Admin",
+                    Nombre = "Administrador",
                     Apellido = "General",
                     Correo = "admin@prestapro.com",
+                    NombreFantasia = "PrestaPro Central Holding",
+                    Cuit = "30-99887766-5",
+                    Direccion = "Av. del Libertador 6000, CABA",
+                    Telefono = "+54 11 5555-0000",
+                    TasaMoraDiaria = 1.0m,
+                    DiasGracia = 3,
+                    PlanSuscripcion = "Enterprise",
+                    EstadoSuscripcion = "Activo",
+                    FechaVencimientoSuscripcion = DateTime.UtcNow.AddYears(5),
+                    LimiteCreditosActivos = 10000,
+                    LimiteEfectivoCobrador = 2000000m,
                     EsActivo = true
-                });
+                };
+                context.Prestamistas.Add(adminUser);
             }
+            else
+            {
+                adminUser.NombreFantasia ??= "PrestaPro Central Holding";
+                adminUser.Cuit ??= "30-99887766-5";
+                adminUser.Direccion ??= "Av. del Libertador 6000, CABA";
+                adminUser.Telefono ??= "+54 11 5555-0000";
+                adminUser.PlanSuscripcion ??= "Enterprise";
+                adminUser.EstadoSuscripcion ??= "Activo";
+            }
+
             context.SaveChanges();
         }
 
@@ -637,6 +684,142 @@ namespace PrestaPro.Data
                 }
                 context.Cuotas.AddRange(cuotasP12);
             }
+            context.SaveChanges();
+        }
+
+        private static void SeedCajaYNotificaciones(PrestaProContext context)
+        {
+            var prestamistas = context.Prestamistas.ToList();
+            foreach (var p in prestamistas)
+            {
+                if (!context.CajaMovimientos.Any(m => m.IdPrestamista == p.Id))
+                {
+                    var movimientos = new List<CajaMovimiento>
+                    {
+                        new CajaMovimiento
+                        {
+                            IdPrestamista = p.Id,
+                            Fecha = DateTime.Today.AddMonths(-3),
+                            Tipo = "Ingreso",
+                            Concepto = "Aporte Inicial de Capital de Socios (Efectivo)",
+                            Monto = 5000000.00m,
+                            MedioPago = "Efectivo",
+                            Observaciones = "Constitución de fondo operativo para colocación crediticia",
+                            FechaCreacion = DateTime.UtcNow.AddMonths(-3)
+                        },
+                        new CajaMovimiento
+                        {
+                            IdPrestamista = p.Id,
+                            Fecha = DateTime.Today.AddMonths(-3),
+                            Tipo = "Ingreso",
+                            Concepto = "Aporte de Capital Cta Bancaria Santander",
+                            Monto = 3000000.00m,
+                            MedioPago = "Transferencia Bancaria",
+                            Observaciones = "Fondo de reserva bancario para préstamos mayores",
+                            FechaCreacion = DateTime.UtcNow.AddMonths(-3)
+                        },
+                        new CajaMovimiento
+                        {
+                            IdPrestamista = p.Id,
+                            Fecha = DateTime.Today.AddMonths(-2),
+                            Tipo = "Egreso",
+                            Concepto = "Gasto Operativo - Alquiler de Oficina Comercial",
+                            Monto = 350000.00m,
+                            MedioPago = "Efectivo",
+                            Observaciones = "Pago mensual local comercial",
+                            FechaCreacion = DateTime.UtcNow.AddMonths(-2)
+                        },
+                        new CajaMovimiento
+                        {
+                            IdPrestamista = p.Id,
+                            Fecha = DateTime.Today.AddMonths(-1),
+                            Tipo = "Egreso",
+                            Concepto = "Gasto Operativo - Servicios de Internet y Telefonía",
+                            Monto = 45000.00m,
+                            MedioPago = "Transferencia Bancaria",
+                            Observaciones = "Servicio comercial de conectividad",
+                            FechaCreacion = DateTime.UtcNow.AddMonths(-1)
+                        },
+                        new CajaMovimiento
+                        {
+                            IdPrestamista = p.Id,
+                            Fecha = DateTime.Today.AddDays(-15),
+                            Tipo = "Ingreso",
+                            Concepto = "Cobranza Cuota Extra - Liquidación Parcial",
+                            Monto = 65000.00m,
+                            MedioPago = "Efectivo",
+                            Observaciones = "Pago recibido en mostrador",
+                            FechaCreacion = DateTime.UtcNow.AddDays(-15)
+                        },
+                        new CajaMovimiento
+                        {
+                            IdPrestamista = p.Id,
+                            Fecha = DateTime.Today,
+                            Tipo = "Ingreso",
+                            Concepto = "Cobro Cuota #1 - Juan Perez",
+                            Monto = 10000.00m,
+                            MedioPago = "Efectivo",
+                            Observaciones = "Cobro en término recibido en caja",
+                            FechaCreacion = DateTime.UtcNow
+                        }
+                    };
+
+                    context.CajaMovimientos.AddRange(movimientos);
+                }
+
+                if (!context.CierresCajas.Any(c => c.IdPrestamista == p.Id))
+                {
+                    var fechaCierreAnterior = DateTime.Today.AddMonths(-1);
+                    context.CierresCajas.Add(new CierreCaja
+                    {
+                        IdPrestamista = p.Id,
+                        FechaCierre = fechaCierreAnterior,
+                        SaldoInicial = 5000000.00m,
+                        TotalIngresos = 65000.00m,
+                        TotalEgresos = 350000.00m,
+                        SaldoTeoricoSistema = 4715000.00m,
+                        SaldoFisicoDeclarado = 4715000.00m,
+                        Diferencia = 0m,
+                        Estado = "Cerrado",
+                        Observaciones = "Cierre mensual anterior auditado y cuadrado sin discrepancias.",
+                        FechaCreacion = fechaCierreAnterior.AddHours(20),
+                        IdUsuarioCierre = p.Id
+                    });
+                }
+
+                if (!context.NotificacionLogs.Any(n => n.IdPrestamista == p.Id))
+                {
+                    context.NotificacionLogs.AddRange(
+                        new NotificacionLog
+                        {
+                            IdPrestamista = p.Id,
+                            Fecha = DateTime.UtcNow.AddDays(-2),
+                            Dni = 10000002,
+                            NombrePrestatario = "Maria Gonzalez",
+                            Telefono = "1155555555",
+                            Canal = "WhatsApp",
+                            TipoPlantilla = "AvisoPreventivo",
+                            Mensaje = "👋 Hola Maria Gonzalez, te recordamos desde PrestaPro que tu cuota N° 5 por $10.000,00 vence próximamente. Podes transferir y enviar el comprobante.",
+                            Estado = "Enviado",
+                            UrlAccion = "https://wa.me/5491155555555"
+                        },
+                        new NotificacionLog
+                        {
+                            IdPrestamista = p.Id,
+                            Fecha = DateTime.UtcNow.AddDays(-1),
+                            Dni = 10000001,
+                            NombrePrestatario = "Juan Perez",
+                            Telefono = "1144444444",
+                            Canal = "WhatsApp",
+                            TipoPlantilla = "ConfirmacionRecibo",
+                            Mensaje = "✅ ¡Muchas gracias Juan Perez! Confirmamos la recepción de tu pago por $10.000,00. Tu estado de cuenta ha sido actualizado correctamente.",
+                            Estado = "Enviado",
+                            UrlAccion = "https://wa.me/5491144444444"
+                        }
+                    );
+                }
+            }
+
             context.SaveChanges();
         }
     }

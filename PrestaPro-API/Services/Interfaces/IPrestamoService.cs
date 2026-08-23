@@ -1,4 +1,4 @@
-﻿using PrestaPro.DTOs;
+using PrestaPro.DTOs;
 using PrestaPro.Models;
 
 namespace PrestaPro.Services.Interfaces;
@@ -11,6 +11,8 @@ namespace PrestaPro.Services.Interfaces;
         Task<Prestamo> GetPrestamoEntityById(int id, CancellationToken cancellationToken = default); 
         Task<List<PrestamoDTO>> GetAll(CancellationToken cancellationToken = default);
         Task<List<PrestamoDTO>> GetPrestamoConFiltro(string? nombre, int? estado, int? mesVto, int? anio, CancellationToken cancellationToken = default);
+        Task<PagedResult<PrestamoDTO>> GetPrestamoPaginadoConFiltro(string? nombre, int? estado, int? mesVto, int? anio, int pageNumber = 1, int pageSize = 20, CancellationToken cancellationToken = default);
+        Task<List<PrestamoDTO>> GetPrestamosByDni(int dni, CancellationToken cancellationToken = default);
         Task<ResumenPrestamoDTO> GetResumenPrestamo(int prestamoId, CancellationToken cancellationToken = default);
         Task<RefinanciacionPreviewDTO> GetRefinanciacionPreview(int prestamoId, CancellationToken cancellationToken = default);
         Task<PrestamoDTO> RefinanciarPrestamo(RefinanciarPrestamoRequestDTO dto, CancellationToken cancellationToken = default);

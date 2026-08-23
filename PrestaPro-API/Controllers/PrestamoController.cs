@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Threading.Tasks;
 using PrestaPro.DTOs;
@@ -50,6 +50,20 @@ namespace PrestaPro.Controllers;
             }
         }
 
+        [HttpGet("borrower/{dni:int}")]
+        public async Task<ActionResult<List<PrestamoDTO>>> ObtenerPorDniPrestatario(int dni, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var lista = await _service.GetPrestamosByDni(dni, cancellationToken);
+                return Ok(lista);
+            }
+            catch (Exception)
+            {
+                return StatusCode(500, new { message = "Error al obtener los préstamos del prestatario." });
+            }
+        }
+
         [HttpGet("filter")] 
         public async Task<ActionResult<List<PrestamoDTO>>> ObtenerConFiltro(string? nombre, int? estado, int? mesVto, int? anio, CancellationToken cancellationToken)
         {
@@ -61,6 +75,31 @@ namespace PrestaPro.Controllers;
             catch (Exception)
             {
                 return StatusCode(500, new { message = "Error al filtrar préstamos." });
+            }
+        }
+
+        [HttpGet("paged")]
+        public async Task<ActionResult<PagedResult<PrestamoDTO>>> ObtenerPaginado(
+            [FromQuery] string? nombre,
+            [FromQuery] int? estado,
+            [FromQuery] int? mesVto,
+            [FromQuery] int? anio,
+            [FromQuery] int pageNumber = 1,
+            [FromQuery] int pageSize = 20,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var resultado = await _service.GetPrestamoPaginadoConFiltro(nombre, estado, mesVto, anio, pageNumber, pageSize, cancellationToken);
+                return Ok(resultado);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception)
+            {
+                return StatusCode(500, new { message = "Error al obtener préstamos paginados." });
             }
         }
 

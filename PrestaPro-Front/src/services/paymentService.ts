@@ -29,6 +29,16 @@ export const getPaymentsByFilter = async (filters: { nombre?: string; mes?: numb
   return response.data;
 };
 
+export const getPaymentsPaged = async (filters: { nombre?: string; mes?: number; pageNumber?: number; pageSize?: number }): Promise<{ items: PagoOutputDTO[]; totalCount: number; totalPages: number; pageNumber: number; pageSize: number }> => {
+  const params = new URLSearchParams();
+  if (filters.nombre) params.append('nombre', filters.nombre);
+  if (filters.mes) params.append('mes', filters.mes.toString());
+  params.append('pageNumber', (filters.pageNumber || 1).toString());
+  params.append('pageSize', (filters.pageSize || 20).toString());
+  const response = await api.get(`/payments/paged?${params.toString()}`);
+  return response.data;
+};
+
 export const updatePaymentStatus = async (id: number, estado: string): Promise<void> => {
   await api.put(`/payments/${id}/status`, JSON.stringify(estado), {
     headers: { 'Content-Type': 'application/json' }
