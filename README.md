@@ -55,6 +55,7 @@ Toda la documentación técnica profunda, auditorías y guías de negocio se enc
 - **Copia de Respaldo y Restauración Transaccional:** Exportación y restauración completa de la base de datos de la empresa en formato JSON estructurado bajo `IsolationLevel.Serializable`.
 - **Marca Blanca (White-Label):** Logotipo corporativo, colores, pie de recibo térmico y términos legales configurables.
 - **Estado de Cuenta Consolidado:** Emisión en 1 clic de extractos financieros en PDF y CSV.
+- **Clientes Multi-Empresa:** un mismo DNI puede operar con varias financieras de la plataforma; cada empresa ve solo sus datos y documentos, y el cliente consulta en el portal todos sus créditos con un único código de verificación.
 
 ---
 
@@ -91,6 +92,7 @@ npm run dev -- --port 5173
 ```bash
 dotnet test PrestaPro-API.Tests/PrestaPro.Tests.csproj
 ```
+*Las pruebas de integración con PostgreSQL se ejecutan si `PRESTAPRO_TEST_POSTGRES` contiene una cadena de conexión (por ejemplo `Host=localhost;Port=5432;Username=postgres;Password=postgres`); en el CI corren contra un servicio `postgres:16`.*
 
 ### 4️⃣ Despliegue en Producción
 Copiá `.env.example` a `.env`, completá `POSTGRES_PASSWORD` y `JWT_KEY` (obligatorios) y ejecutá `docker compose -f docker-compose.prod.yml up -d --build`. Ver [DevOps y Despliegue](./docs/DEV_OPS_Y_DESPLIEGUE.md) para el resto de variables (`DEMO_MODE`, `PAYMENTS_WEBHOOK_SECRET`, `SUPERADMIN_*`).
@@ -117,7 +119,7 @@ PrestaPro/
 │   │   ├── services/       # Conectores Axios hacia la API y almacenamiento offline
 │   │   └── utils/          # Generadores PDF (Contratos, Pagarés, Recibos) e Impresión Térmica
 │
-├── PrestaPro-API.Tests/    # 🧪 Pruebas Unitarias Automatizadas (xUnit - 91 Tests)
+├── PrestaPro-API.Tests/    # 🧪 Pruebas Unitarias Automatizadas (xUnit - 99 Tests)
 └── docker-compose.prod.yml # 🐳 Orquestación de Contenedores para Producción
 ```
 

@@ -28,6 +28,12 @@ Frontend (desde `PrestaPro-Front/`):
   Renombrar o eliminar columnas requiere un script manual.
 - Multi-tenant: filtrar siempre por `ICurrentUserService.TenantId` (empresa), nunca por `PrestamistaId` (usuario).
   `Cuotas` y `Pagos` no tienen filtro global de consulta.
+- Un mismo DNI puede ser cliente de varias empresas: la clave de `Prestatarios` es `(IdPrestamista, Dni)` y `Prestamos`
+  la referencia con FK compuesta. Buscar clientes siempre por empresa + DNI (`FindAsync(empresa, dni)`), nunca solo por DNI.
+  Las bases anteriores se convierten al iniciar con `Data/MigracionPrestatariosMultiEmpresa`.
+- Portal: cada código OTP habilita solo las empresas cuyo registro del cliente tiene el email al que se envió.
+- PostgreSQL: `PostgresIntegrationTests` corre solo si `PRESTAPRO_TEST_POSTGRES` tiene una cadena de conexión sin base
+  (el CI la define con un servicio postgres). El contexto activa `Npgsql.EnableLegacyTimestampBehavior`.
 - Imputación de cobros: reutilizar `Core/ImputacionFinanciera` (mora → interés → capital, mora pendiente = devengada − cobrada).
 - En Production la API exige `JWT_KEY` propia (≥ 32 caracteres); el webhook de pagos requiere `PAYMENTS_WEBHOOK_SECRET`.
 - Los archivos del repo mezclan finales de línea CRLF y LF según el archivo: respetar el estilo existente al editar.
