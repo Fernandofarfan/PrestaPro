@@ -194,7 +194,7 @@ namespace PrestaPro.Services.Implementations;
             var query =
                 from c in _context.Cuotas
                 join p in _context.Prestamos on c.IdPrestamo equals p.IdPrestamo
-                join cl in _context.Prestatarios on p.DniPrestatario equals cl.Dni
+                join cl in _context.Prestatarios on new { p.IdPrestamista, Dni = p.DniPrestatario } equals new { cl.IdPrestamista, cl.Dni }
                 join ec in _context.EstadosCuotas on c.IdEstado equals ec.IdEstado
                 where ec.Descripcion == "Vencida"
                       && p.IdPrestamista == _currentUser.TenantId
@@ -217,7 +217,7 @@ namespace PrestaPro.Services.Implementations;
             var query =
                 from c in _context.Cuotas
                 join p in _context.Prestamos on c.IdPrestamo equals p.IdPrestamo
-                join cl in _context.Prestatarios on p.DniPrestatario equals cl.Dni
+                join cl in _context.Prestatarios on new { p.IdPrestamista, Dni = p.DniPrestatario } equals new { cl.IdPrestamista, cl.Dni }
                 join ec in _context.EstadosCuotas on c.IdEstado equals ec.IdEstado
                 where ec.Descripcion == "Pendiente"
                       && c.FecVto >= today

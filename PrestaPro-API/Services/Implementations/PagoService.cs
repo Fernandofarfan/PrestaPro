@@ -272,7 +272,7 @@ namespace PrestaPro.Services.Implementations
                     excedenteSaldoAFavor = montoAmortizado - saldoActualCuota;
                     montoAmortizado = saldoActualCuota;
 
-                    var prestatario = await _context.Prestatarios.FindAsync(new object[] { prestamo.DniPrestatario }, cancellationToken);
+                    var prestatario = await _context.Prestatarios.FindAsync(new object[] { prestamo.IdPrestamista, prestamo.DniPrestatario }, cancellationToken);
                     if (prestatario != null)
                     {
                         prestatario.SaldoAFavor += excedenteSaldoAFavor;
@@ -614,7 +614,7 @@ namespace PrestaPro.Services.Implementations
                 // Si quedó fondo excedente y el préstamo ya no tiene deuda, registrarlo en la billetera del cliente
                 if (fondoRestante > 0)
                 {
-                    var prestatario = await _context.Prestatarios.FindAsync(new object[] { prestamo.DniPrestatario }, cancellationToken);
+                    var prestatario = await _context.Prestatarios.FindAsync(new object[] { prestamo.IdPrestamista, prestamo.DniPrestatario }, cancellationToken);
                     if (prestatario != null)
                     {
                         prestatario.SaldoAFavor += fondoRestante;

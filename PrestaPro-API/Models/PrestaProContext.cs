@@ -135,6 +135,7 @@ public partial class PrestaProContext : DbContext
                 .IsRequired()
                 .HasMaxLength(50)
                 .IsUnicode(false);
+            entity.HasIndex(e => new { e.IdPrestamista, e.EntidadTipo, e.EntidadId }).HasDatabaseName("IX_Documentos_Empresa_Entidad");
         });
 
         modelBuilder.Entity<EstadosCuota>(entity =>
@@ -349,7 +350,7 @@ public partial class PrestaProContext : DbContext
             entity.Property(e => e.RowVersion).IsRowVersion();
 
             entity.HasOne(d => d.DniPrestatarioNavigation).WithMany(p => p.Prestamos)
-                .HasForeignKey(d => d.DniPrestatario)
+                .HasForeignKey(d => new { d.IdPrestamista, d.DniPrestatario })
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Prestamos_Prestatario");
 
@@ -373,7 +374,8 @@ public partial class PrestaProContext : DbContext
 
         modelBuilder.Entity<Prestatario>(entity =>
         {
-            entity.HasKey(e => e.Dni).HasName("PK__Prestata__C035B8DCA646A7C1");
+            // Un mismo DNI puede ser cliente de varias empresas: la identidad es (empresa, DNI).
+            entity.HasKey(e => new { e.IdPrestamista, e.Dni }).HasName("PK_Prestatarios");
 
             entity.Property(e => e.Dni)
                 .ValueGeneratedNever()
@@ -423,7 +425,6 @@ public partial class PrestaProContext : DbContext
                 .HasConstraintName("FK_Prestatario_Prestamista");
 
             entity.HasIndex(e => e.IdPrestamista).HasDatabaseName("IX_Prestatarios_IdPrestamista");
-            entity.HasIndex(e => new { e.IdPrestamista, e.Dni }).HasDatabaseName("IX_Prestatarios_IdPrestamista_Dni");
         });
 
         modelBuilder.Entity<SistAmortizacion>(entity =>

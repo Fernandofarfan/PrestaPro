@@ -22,18 +22,41 @@ public static class SchemaSynchronizer
 
         var modelo = context.GetService<IDesignTimeModel>().Model;
         var operacionesModelo = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, modelo.GetRelationalModel());
-        var faltantes = CalcularOperacionesFaltantes(operacionesModelo, LeerEsquemaExistente(context));
+        var esquema = LeerEsquemaExistente(context);
+        var faltantes = CalcularOperacionesFaltantes(operacionesModelo, esquema, LeerIndicesExistentes(context));
         if (faltantes.Count == 0) return Array.Empty<string>();
 
-        var comandos = context.GetService<IMigrationsSqlGenerator>().Generate(faltantes, modelo);
-        context.GetService<IMigrationCommandExecutor>().ExecuteNonQuery(comandos, context.GetService<IRelationalConnection>());
+        var generador = context.GetService<IMigrationsSqlGenerator>();
+        var ejecutor = context.GetService<IMigrationCommandExecutor>();
+        var conexion = context.GetService<IRelationalConnection>();
 
-        return comandos.Select(c => c.CommandText).ToList();
+        // Los índices de tablas existentes se crean de a uno: si los datos actuales violan un índice único, se omite.
+        var indicesTablasExistentes = faltantes.OfType<CreateIndexOperation>().Where(i => esquema.ContainsKey(i.Table)).ToList();
+        var comandos = generador.Generate(faltantes.Except(indicesTablasExistentes).ToList(), modelo);
+        ejecutor.ExecuteNonQuery(comandos, conexion);
+        var aplicados = comandos.Select(c => c.CommandText).ToList();
+
+        foreach (var indice in indicesTablasExistentes)
+        {
+            var comandosIndice = generador.Generate(new List<MigrationOperation> { indice }, modelo);
+            try
+            {
+                ejecutor.ExecuteNonQuery(comandosIndice, conexion);
+                aplicados.AddRange(comandosIndice.Select(c => c.CommandText));
+            }
+            catch (Exception ex)
+            {
+                aplicados.Add($"Índice {indice.Name} omitido: {ex.Message}");
+            }
+        }
+
+        return aplicados;
     }
 
     public static List<MigrationOperation> CalcularOperacionesFaltantes(
         IEnumerable<MigrationOperation> operacionesModelo,
-        IReadOnlyDictionary<string, HashSet<string>> esquemaExistente)
+        IReadOnlyDictionary<string, HashSet<string>> esquemaExistente,
+        IReadOnlySet<string>? indicesExistentes = null)
     {
         var resultado = new List<MigrationOperation>();
         var tablasNuevas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -61,6 +84,10 @@ public static class SchemaSynchronizer
                 case CreateIndexOperation indice when tablasNuevas.Contains(indice.Table):
                     resultado.Add(indice);
                     break;
+
+                case CreateIndexOperation indice when indicesExistentes != null && !indicesExistentes.Contains(indice.Name):
+                    resultado.Add(indice);
+                    break;
             }
         }
 
@@ -86,14 +113,44 @@ public static class SchemaSynchronizer
 
     private static Dictionary<string, HashSet<string>> LeerEsquemaExistente(PrestaProContext context)
     {
-        var proveedor = context.Database.ProviderName ?? string.Empty;
-        var consulta = proveedor.Contains("Sqlite", StringComparison.OrdinalIgnoreCase)
-            ? "SELECT m.name, p.name FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%'"
-            : proveedor.Contains("Npgsql", StringComparison.OrdinalIgnoreCase)
-                ? "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema()"
-                : "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = SCHEMA_NAME()";
-
         var esquema = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        LeerFilas(context, PorMotor(context,
+            sqlite: "SELECT m.name, p.name FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%'",
+            postgres: "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema()",
+            sqlServer: "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = SCHEMA_NAME()"),
+            fila =>
+            {
+                var tabla = fila.GetString(0);
+                if (!esquema.TryGetValue(tabla, out var columnas))
+                {
+                    columnas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    esquema[tabla] = columnas;
+                }
+                columnas.Add(fila.GetString(1));
+            });
+        return esquema;
+    }
+
+    private static HashSet<string> LeerIndicesExistentes(PrestaProContext context)
+    {
+        var indices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        LeerFilas(context, PorMotor(context,
+            sqlite: "SELECT name FROM sqlite_master WHERE type = 'index' AND name IS NOT NULL",
+            postgres: "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()",
+            sqlServer: "SELECT i.name FROM sys.indexes i JOIN sys.tables t ON i.object_id = t.object_id WHERE i.name IS NOT NULL AND SCHEMA_NAME(t.schema_id) = SCHEMA_NAME()"),
+            fila => indices.Add(fila.GetString(0)));
+        return indices;
+    }
+
+    private static string PorMotor(PrestaProContext context, string sqlite, string postgres, string sqlServer)
+    {
+        var proveedor = context.Database.ProviderName ?? string.Empty;
+        if (proveedor.Contains("Sqlite", StringComparison.OrdinalIgnoreCase)) return sqlite;
+        return proveedor.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) ? postgres : sqlServer;
+    }
+
+    private static void LeerFilas(PrestaProContext context, string consulta, Action<IDataRecord> procesarFila)
+    {
         var conexion = context.Database.GetDbConnection();
         var abrirConexion = conexion.State != ConnectionState.Open;
         if (abrirConexion) conexion.Open();
@@ -103,22 +160,11 @@ public static class SchemaSynchronizer
             comando.CommandText = consulta;
             comando.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
             using var lector = comando.ExecuteReader();
-            while (lector.Read())
-            {
-                var tabla = lector.GetString(0);
-                if (!esquema.TryGetValue(tabla, out var columnas))
-                {
-                    columnas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    esquema[tabla] = columnas;
-                }
-                columnas.Add(lector.GetString(1));
-            }
+            while (lector.Read()) procesarFila(lector);
         }
         finally
         {
             if (abrirConexion) conexion.Close();
         }
-
-        return esquema;
     }
 }

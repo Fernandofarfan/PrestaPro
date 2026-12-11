@@ -267,15 +267,6 @@ public class BackupController : ControllerBase
             if (pagos.Any(p => !cuotasCopia.Contains(p.IdCuota)))
                 return BadRequest(new { message = "La copia contiene pagos asociados a cuotas que no forman parte del respaldo." });
 
-            var dnisDeOtrasEmpresas = await _context.Prestatarios
-                .IgnoreQueryFilters()
-                .Where(p => dnisCopia.Contains(p.Dni) && p.IdPrestamista != tenantId)
-                .Select(p => p.Dni)
-                .ToListAsync(cancellationToken);
-
-            if (dnisDeOtrasEmpresas.Count > 0)
-                return BadRequest(new { message = $"Los siguientes DNI ya están registrados por otra empresa de la plataforma: {string.Join(", ", dnisDeOtrasEmpresas.Take(10))}." });
-
             var usuariosEmpresa = (await _context.Prestamistas
                 .Where(p => p.Id == tenantId || p.EmpresaId == tenantId)
                 .Select(p => p.Id)

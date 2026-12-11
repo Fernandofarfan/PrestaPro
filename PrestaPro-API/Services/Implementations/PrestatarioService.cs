@@ -38,8 +38,11 @@ namespace PrestaPro.Services.Implementations
         {
             if (prestatario == null) throw new ArgumentNullException(nameof(prestatario));
 
-            if (prestatario.IdPrestamista <= 0)
+            // La empresa siempre es la del usuario autenticado: nunca se acepta la que envía el cliente.
+            if (_currentUser.TenantId > 0)
                 prestatario.IdPrestamista = _currentUser.TenantId;
+            if (prestatario.IdPrestamista <= 0)
+                throw new ArgumentException("No se pudo determinar la empresa del prestatario.");
 
             if (IsDemoUser() && IsSeedData(prestatario.Dni))
                 throw new InvalidOperationException("No se pueden crear prestatarios con DNI reservado para datos de prueba (10000001-10000020).");
@@ -53,9 +56,10 @@ namespace PrestaPro.Services.Implementations
             if (prestatario.Dni <= 0)
                 throw new ArgumentException("El DNI es inválido.");
 
-            var existe = await _context.Prestatarios.IgnoreQueryFilters().AnyAsync(p => p.Dni == prestatario.Dni, cancellationToken);
+            var existe = await _context.Prestatarios.IgnoreQueryFilters()
+                .AnyAsync(p => p.Dni == prestatario.Dni && p.IdPrestamista == prestatario.IdPrestamista, cancellationToken);
             if (existe)
-                throw new ArgumentException("Ya existe un prestatario con ese DNI.");
+                throw new ArgumentException("Ya existe un prestatario con ese DNI en su cartera.");
 
             if (prestatario.IdGaranteNavigation != null)
             {

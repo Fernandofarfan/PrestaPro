@@ -88,7 +88,7 @@ namespace PrestaPro.Tests
             Assert.Equal(0, updatedCuota!.SaldoPendiente);
             Assert.Equal(2, updatedCuota.IdEstado);
 
-            var updatedPrestatario = await db.Prestatarios.FindAsync(99887766);
+            var updatedPrestatario = await db.Prestatarios.FindAsync(1, 99887766);
             Assert.NotNull(updatedPrestatario);
             Assert.Equal(2000, updatedPrestatario.SaldoAFavor);
 

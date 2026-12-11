@@ -44,6 +44,7 @@ export function BorrowerPortal() {
   const [renewalCuotas, setRenewalCuotas] = useState<number>(12);
   const [renewalReason, setRenewalReason] = useState<string>('Ampliación de capital de trabajo / personal');
   const [isSubmittingRenewal, setIsSubmittingRenewal] = useState(false);
+  const [renewalLender, setRenewalLender] = useState<number | null>(null);
 
   // Digital Payment Modal State
   const [digitalPaymentData, setDigitalPaymentData] = useState<{
@@ -93,6 +94,12 @@ export function BorrowerPortal() {
     }
   };
 
+  const financieras = account?.financieras?.length
+    ? account.financieras.map(f => ({ id: f.idPrestamista, nombre: f.nombre }))
+    : account
+      ? [...new Map(account.prestamos.map(p => [p.idPrestamista, p.financiera])).entries()].map(([id, nombre]) => ({ id, nombre }))
+      : [];
+
   const handleSendRenewalRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!account) return;
@@ -101,6 +108,8 @@ export function BorrowerPortal() {
     try {
       const res = await solicitarRenovacionCredito({
         dni: account.dni,
+        idPrestamista: renewalLender ?? (financieras.length === 1 ? financieras[0].id : undefined),
+        tokenSesion: account.tokenSesion,
         montoSolicitado: renewalAmount,
         cantidadCuotasSugeridas: renewalCuotas,
         motivo: renewalReason,
@@ -109,8 +118,8 @@ export function BorrowerPortal() {
 
       addToast(res.mensaje || `Solicitud #${res.numeroTicket} enviada exitosamente.`, 'success');
       setIsRenewalModalOpen(false);
-    } catch {
-      addToast('Error al enviar la solicitud de crédito.', 'error');
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Error al enviar la solicitud de crédito.'), 'error');
     } finally {
       setIsSubmittingRenewal(false);
     }
@@ -347,6 +356,9 @@ export function BorrowerPortal() {
                     <div>
                       <div className="flex items-center space-x-2">
                         <h4 className="font-bold text-main">Crédito #{loan.idPrestamo}</h4>
+                        {loan.financiera && (
+                          <span className="text-[11px] font-semibold text-muted">· {loan.financiera}</span>
+                        )}
                         <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
                           loan.idEstado === 1 ? 'bg-primary-500/15 text-primary-400 border border-primary-500/30' :
                           loan.idEstado === 2 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' :
@@ -476,6 +488,23 @@ export function BorrowerPortal() {
             </div>
 
             <form onSubmit={handleSendRenewalRequest} className="space-y-4 text-left text-xs">
+              {financieras.length > 1 && (
+                <div>
+                  <label className="block font-bold text-muted uppercase mb-1">Financiera</label>
+                  <select
+                    required
+                    value={renewalLender ?? ''}
+                    onChange={e => setRenewalLender(e.target.value ? parseInt(e.target.value, 10) : null)}
+                    className="w-full bg-surfaceHighlight border border-border rounded-xl p-3 text-main font-semibold"
+                  >
+                    <option value="">Seleccione la financiera</option>
+                    {financieras.map(f => (
+                      <option key={f.id} value={f.id}>{f.nombre}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label className="block font-bold text-muted uppercase mb-1">Monto Solicitado ($)</label>
                 <input

@@ -24,5 +24,7 @@ public partial class Documento
 
     public int SubidoPor { get; set; }
 
+    public int? IdPrestamista { get; set; }
+
     public bool Activo { get; set; }
 }

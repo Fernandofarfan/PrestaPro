@@ -14,6 +14,8 @@ export interface PortalCuota {
 
 export interface PortalLoan {
   idPrestamo: number;
+  idPrestamista: number;
+  financiera: string;
   montoOtorgado: number;
   cantidadCuotas: number;
   saldoPendiente: number;
@@ -32,10 +34,14 @@ export interface PortalBorrowerInfo {
   correo?: string;
   domicilio?: string;
   prestamos: PortalLoan[];
+  tokenSesion?: string;
+  financieras?: { idPrestamista: number; nombre: string }[];
 }
 
 export interface SolicitarRenovacionRequest {
   dni: number;
+  idPrestamista?: number;
+  tokenSesion?: string;
   montoSolicitado: number;
   cantidadCuotasSugeridas: number;
   motivo?: string;

@@ -25,7 +25,7 @@ namespace PrestaPro.Tests
             using var context = GetInMemoryContext("Test_Checkout_Preference");
             
             // Seed borrower, loan, installment
-            var borrower = new Prestatario { Dni = 12345678, Nombre = "Juan", Apellido = "Perez", Correo = "juan@test.com" };
+            var borrower = new Prestatario { Dni = 12345678, IdPrestamista = 1, Nombre = "Juan", Apellido = "Perez", Correo = "juan@test.com" };
             context.Prestatarios.Add(borrower);
 
             var loan = new Prestamo
@@ -145,6 +145,7 @@ namespace PrestaPro.Tests
             var borrower = new Prestatario
             {
                 Dni = 99887766,
+                IdPrestamista = 1,
                 Nombre = "Mariana",
                 Apellido = "Gomez",
                 Telefono = "3511234567",

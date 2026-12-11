@@ -201,7 +201,7 @@ namespace PrestaPro.Tests
             Assert.Equal(500m, pago.SaldoAFavorGenerado);
             Assert.Equal(800m, pago.MontoInteres);
             Assert.Equal(7200m, pago.MontoCapital);
-            Assert.Equal(500m, (await db.Prestatarios.FindAsync(DniCliente))!.SaldoAFavor);
+            Assert.Equal(500m, (await db.Prestatarios.FindAsync(1, DniCliente))!.SaldoAFavor);
             Assert.Equal(2, (await db.Prestamos.FindAsync(10))!.IdEstado);
         }
 
@@ -226,7 +226,7 @@ namespace PrestaPro.Tests
             await SembrarCuotaAsync(db);
             var portal = new PortalService(db, new MemoryCache(new MemoryCacheOptions()));
 
-            var otp = await portal.RequestOtpAsync(new PortalRequestOtpDTO { Dni = DniCliente });
+            var otp = (await portal.RequestOtpAsync(new PortalRequestOtpDTO { Dni = DniCliente }, modoDemo: true))!;
             Assert.Matches("^[0-9]{6}$", otp);
 
             var resumen = await portal.LoginAsync(new PortalLoginRequestDTO { Dni = DniCliente, CodigoOtp = otp });
@@ -244,7 +244,7 @@ namespace PrestaPro.Tests
             await SembrarCuotaAsync(db);
             var portal = new PortalService(db, new MemoryCache(new MemoryCacheOptions()));
 
-            var otp = await portal.RequestOtpAsync(new PortalRequestOtpDTO { Dni = DniCliente });
+            var otp = (await portal.RequestOtpAsync(new PortalRequestOtpDTO { Dni = DniCliente }, modoDemo: true))!;
             var incorrecto = otp == "000000" ? "111111" : "000000";
             for (var i = 0; i < 5; i++)
             {
@@ -274,7 +274,7 @@ namespace PrestaPro.Tests
             await SembrarCuotaAsync(db);
             var portal = new PortalService(db, new MemoryCache(new MemoryCacheOptions()));
 
-            var otp = await portal.RequestOtpAsync(new PortalRequestOtpDTO { Dni = DniCliente, Telefono = "+54 9 11 4444-5555" });
+            var otp = await portal.RequestOtpAsync(new PortalRequestOtpDTO { Dni = DniCliente, Telefono = "+54 9 11 4444-5555" }, modoDemo: true);
 
             Assert.False(string.IsNullOrEmpty(otp));
         }

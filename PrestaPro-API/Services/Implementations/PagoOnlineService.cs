@@ -33,7 +33,7 @@ public class PagoOnlineService : IPagoOnlineService
             throw new UnauthorizedAccessException("No autorizado para cobrar esta cuota");
 
         var prestatario = prestamo.DniPrestatarioNavigation ?? await _context.Prestatarios
-            .FirstOrDefaultAsync(p => p.Dni == prestamo.DniPrestatario);
+            .FirstOrDefaultAsync(p => p.Dni == prestamo.DniPrestatario && p.IdPrestamista == prestamo.IdPrestamista);
         var titular = prestatario != null ? $"{prestatario.Nombre} {prestatario.Apellido}".Trim() : "Prestatario";
         var monto = request.Monto > 0 ? request.Monto : (cuota.SaldoPendiente ?? cuota.Monto);
 
@@ -169,7 +169,7 @@ public class PagoOnlineService : IPagoOnlineService
 
         if (excedente > 0)
         {
-            var prestatario = await _context.Prestatarios.FindAsync(prestamo.DniPrestatario);
+            var prestatario = await _context.Prestatarios.FindAsync(prestamo.IdPrestamista, prestamo.DniPrestatario);
             if (prestatario != null)
             {
                 prestatario.SaldoAFavor += excedente;

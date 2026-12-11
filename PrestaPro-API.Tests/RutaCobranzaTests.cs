@@ -41,6 +41,7 @@ namespace PrestaPro.Tests
             var borrower = new Prestatario
             {
                 Dni = 40111222,
+                IdPrestamista = 1,
                 Nombre = "Carlos",
                 Apellido = "Ruiz",
                 Domicilio = "Av. San Martin 123",
@@ -96,7 +97,7 @@ namespace PrestaPro.Tests
         {
             using var context = GetInMemoryContext("Test_Ruta_Cobro_Express");
 
-            var borrower = new Prestatario { Dni = 40333444, Nombre = "Elena", Apellido = "Vazquez" };
+            var borrower = new Prestatario { Dni = 40333444, IdPrestamista = 1, Nombre = "Elena", Apellido = "Vazquez" };
             context.Prestatarios.Add(borrower);
 
             var loan = new Prestamo

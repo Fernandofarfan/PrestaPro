@@ -25,6 +25,8 @@ namespace PrestaPro.DTOs
     public class SolicitarRenovacionDTO
     {
         public int Dni { get; set; }
+        public int? IdPrestamista { get; set; }
+        public string? TokenSesion { get; set; }
         public decimal MontoSolicitado { get; set; }
         public int CantidadCuotasSugeridas { get; set; } = 12;
         public string? Motivo { get; set; }
@@ -48,11 +50,21 @@ namespace PrestaPro.DTOs
         public string? Correo { get; set; }
         public string? Domicilio { get; set; }
         public List<PortalLoanSummaryDTO> Prestamos { get; set; } = new();
+        public List<PortalFinancieraDTO> Financieras { get; set; } = new();
+        public string? TokenSesion { get; set; }
+    }
+
+    public class PortalFinancieraDTO
+    {
+        public int IdPrestamista { get; set; }
+        public string Nombre { get; set; } = string.Empty;
     }
 
     public class PortalLoanSummaryDTO
     {
         public int IdPrestamo { get; set; }
+        public int IdPrestamista { get; set; }
+        public string Financiera { get; set; } = string.Empty;
         public decimal MontoOtorgado { get; set; }
         public int CantidadCuotas { get; set; }
         public decimal SaldoPendiente { get; set; }

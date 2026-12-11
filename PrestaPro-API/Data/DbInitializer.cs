@@ -9,7 +9,8 @@ namespace PrestaPro.Data
         public static IReadOnlyList<string> Initialize(PrestaProContext context, bool seedDemoData = true)
         {
             context.Database.EnsureCreated();
-            var cambiosEsquema = SchemaSynchronizer.SincronizarEsquema(context);
+            var cambiosEsquema = SchemaSynchronizer.SincronizarEsquema(context).ToList();
+            cambiosEsquema.AddRange(MigracionPrestatariosMultiEmpresa.Ejecutar(context));
 
             SeedLookups(context);
             if (seedDemoData)
@@ -192,9 +193,9 @@ namespace PrestaPro.Data
 
         private static void SeedPrestatarios(PrestaProContext context)
         {
-            if (!context.Prestatarios.Any())
+            var prestamistaId = context.Prestamistas.FirstOrDefault(p => p.Usuario == "demo")?.Id ?? 0;
+            if (prestamistaId > 0 && !context.Prestatarios.Any(p => p.IdPrestamista == prestamistaId))
             {
-                var prestamistaId = context.Prestamistas.FirstOrDefault(p => p.Usuario == "demo")?.Id ?? 0;
                 var g1 = context.Garantes.FirstOrDefault(g => g.Nombre == "Roberto");
                 var g2 = context.Garantes.FirstOrDefault(g => g.Nombre == "Lucia");
                 var g3 = context.Garantes.FirstOrDefault(g => g.Nombre == "Carlos");
@@ -222,7 +223,7 @@ namespace PrestaPro.Data
 
             if (context.Prestamos.Any(p => p.IdPrestamista == prestamista.Id)) return;
 
-            var p1 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000001);
+            var p1 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000001 && p.IdPrestamista == prestamista.Id);
             if (p1 != null)
             {
                 var prestamo1 = new Prestamo
@@ -268,7 +269,7 @@ namespace PrestaPro.Data
                 context.SaveChanges();
             }
 
-            var p2 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000002);
+            var p2 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000002 && p.IdPrestamista == prestamista.Id);
             if (p2 != null)
             {
                 var prestamo2 = new Prestamo
@@ -315,7 +316,7 @@ namespace PrestaPro.Data
                 context.SaveChanges();
             }
 
-            var p3 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000006);
+            var p3 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000006 && p.IdPrestamista == prestamista.Id);
             if (p3 != null)
             {
                 var prestamo3 = new Prestamo
@@ -353,7 +354,7 @@ namespace PrestaPro.Data
                 context.SaveChanges();
             }
 
-            var p4 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000005);
+            var p4 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000005 && p.IdPrestamista == prestamista.Id);
             if (p4 != null)
             {
                 var prestamo4 = new Prestamo
@@ -405,7 +406,7 @@ namespace PrestaPro.Data
                 context.SaveChanges();
             }
 
-            var p5 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000003);
+            var p5 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000003 && p.IdPrestamista == prestamista.Id);
             if (p5 != null)
             {
                 var prestamo5 = new Prestamo
@@ -442,7 +443,7 @@ namespace PrestaPro.Data
                 context.Cuotas.AddRange(cuotasP5);
             }
 
-            var p6 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000004);
+            var p6 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000004 && p.IdPrestamista == prestamista.Id);
             if (p6 != null)
             {
                 var prestamo6 = new Prestamo
@@ -485,7 +486,7 @@ namespace PrestaPro.Data
                 context.SaveChanges();
             }
 
-            var p7 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000007);
+            var p7 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000007 && p.IdPrestamista == prestamista.Id);
             if (p7 != null)
             {
                 var prestamo7 = new Prestamo
@@ -522,7 +523,7 @@ namespace PrestaPro.Data
                 context.Cuotas.AddRange(cuotasP7);
             }
 
-            var p8 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000008);
+            var p8 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000008 && p.IdPrestamista == prestamista.Id);
             if (p8 != null)
             {
                 var prestamo8 = new Prestamo
@@ -559,7 +560,7 @@ namespace PrestaPro.Data
                 context.Cuotas.AddRange(cuotasP8);
             }
 
-            var p9 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000009);
+            var p9 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000009 && p.IdPrestamista == prestamista.Id);
             if (p9 != null)
             {
                 var prestamo9 = new Prestamo
@@ -596,7 +597,7 @@ namespace PrestaPro.Data
                 context.Cuotas.AddRange(cuotasP9);
             }
 
-            var p10 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000010);
+            var p10 = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000010 && p.IdPrestamista == prestamista.Id);
             if (p10 != null)
             {
                 var prestamo10 = new Prestamo
@@ -638,7 +639,7 @@ namespace PrestaPro.Data
                 context.SaveChanges();
             }
 
-             var p1_extra = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000001);
+             var p1_extra = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000001 && p.IdPrestamista == prestamista.Id);
             if (p1_extra != null)
             {
                 var prestamo11 = new Prestamo
@@ -682,7 +683,7 @@ namespace PrestaPro.Data
                 context.SaveChanges();
             }
 
-            var p2_extra = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000002);
+            var p2_extra = context.Prestatarios.FirstOrDefault(p => p.Dni == 10000002 && p.IdPrestamista == prestamista.Id);
             if (p2_extra != null)
             {
                 var prestamo12 = new Prestamo

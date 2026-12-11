@@ -75,6 +75,7 @@ namespace PrestaPro.Tests
             var prestatario = new Prestatario
             {
                 Dni = 35123456,
+                IdPrestamista = 1,
                 Nombre = "Juan",
                 Apellido = "Pérez",
                 EsActivo = true

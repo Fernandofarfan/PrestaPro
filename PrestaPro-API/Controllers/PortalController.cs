@@ -53,11 +53,11 @@ namespace PrestaPro.Controllers
         {
             try
             {
-                var otp = await _portalService.RequestOtpAsync(request, cancellationToken);
+                var codigoDemo = await _portalService.RequestOtpAsync(request, _settings.DemoMode, cancellationToken);
                 return Ok(new
                 {
                     message = "Código de verificación generado y enviado con éxito.",
-                    demoOtp = _settings.DemoMode ? otp : null
+                    demoOtp = codigoDemo
                 });
             }
             catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException)
@@ -87,6 +87,10 @@ namespace PrestaPro.Controllers
             catch (ArgumentException ex)
             {
                 return BadRequest(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { message = ex.Message });
             }
         }
 

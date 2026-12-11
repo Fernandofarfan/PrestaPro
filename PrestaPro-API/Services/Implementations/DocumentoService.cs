@@ -44,7 +44,8 @@ namespace PrestaPro.Services.Implementations
             if (!await TieneFirmaValidaAsync(request.Archivo, ext, cancellationToken))
                 throw new ArgumentException("El contenido del archivo no corresponde a un PDF, JPEG o PNG válido.");
 
-            var count = await _context.Documentos.CountAsync(d => d.SubidoPor == _currentUser.PrestamistaId && d.Activo, cancellationToken);
+            var tenantId = _currentUser.TenantId;
+            var count = await _context.Documentos.CountAsync(d => d.IdPrestamista == tenantId && d.Activo, cancellationToken);
             if (count >= 100)
                 throw new InvalidOperationException("Ha alcanzado el límite de archivos (100).");
 
@@ -54,7 +55,7 @@ namespace PrestaPro.Services.Implementations
             if (string.IsNullOrWhiteSpace(nombreArchivo))
                 throw new ArgumentException("El nombre del archivo es inválido.");
 
-            var ruta = $"{request.EntidadTipo.ToLower()}/" +
+            var ruta = $"{tenantId}/{request.EntidadTipo.ToLower()}/" +
                        $"{request.EntidadId}/" +
                        $"{request.TipoDocumento.ToLower()}/" +
                        $"{Guid.NewGuid()}_{nombreArchivo}";
@@ -71,6 +72,7 @@ namespace PrestaPro.Services.Implementations
                 RutaStorage = ruta,
                 ContentType = request.Archivo.ContentType,
                 SubidoPor = _currentUser.PrestamistaId,
+                IdPrestamista = tenantId,
                 FechaSubida = DateTime.UtcNow,
                 Activo = true
             };
@@ -86,8 +88,9 @@ namespace PrestaPro.Services.Implementations
 
             await ValidarEntidadAsync(entidadTipo, entidadId, cancellationToken);
 
+            var tenantId = _currentUser.TenantId;
             var documentos = await _context.Documentos
-                .Where(d => d.EntidadTipo == entidadTipo && d.EntidadId == entidadId && d.Activo)
+                .Where(d => d.IdPrestamista == tenantId && d.EntidadTipo == entidadTipo && d.EntidadId == entidadId && d.Activo)
                 .OrderByDescending(d => d.FechaSubida)
                 .ToListAsync(cancellationToken);
 
@@ -105,7 +108,7 @@ namespace PrestaPro.Services.Implementations
             if (idDocumento <= 0) throw new ArgumentException("ID de documento inválido.");
 
             var documento = await _context.Documentos
-                .FirstOrDefaultAsync(d => d.IdDocumento == idDocumento && d.Activo, cancellationToken);
+                .FirstOrDefaultAsync(d => d.IdDocumento == idDocumento && d.IdPrestamista == _currentUser.TenantId && d.Activo, cancellationToken);
 
             if (documento == null)
                 throw new KeyNotFoundException("Documento no encontrado.");
@@ -122,7 +125,7 @@ namespace PrestaPro.Services.Implementations
             if (idDocumento <= 0) throw new ArgumentException("ID de documento inválido.");
 
             var documento = await _context.Documentos
-                .FirstOrDefaultAsync(d => d.IdDocumento == idDocumento, cancellationToken);
+                .FirstOrDefaultAsync(d => d.IdDocumento == idDocumento && d.IdPrestamista == _currentUser.TenantId, cancellationToken);
 
             if (documento == null)
                 throw new KeyNotFoundException("Documento no encontrado.");
