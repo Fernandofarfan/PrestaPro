@@ -1,3 +1,4 @@
+# Uso: cp .env.example .env  (completar los secretos)  &&  docker compose -f docker-compose.prod.yml up -d --build
 services:
   # Database (PostgreSQL 16)
   postgres_db:
@@ -6,7 +7,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-prestapro_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-PrestaProSecurePassword2026!}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en el archivo .env}
       POSTGRES_DB: ${POSTGRES_DB:-prestapro_prod}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -39,22 +40,32 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: "http://+:5000"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       DB_PROVIDER: Postgres
-      DATABASE_URL: "Host=postgres_db;Port=5432;Database=${POSTGRES_DB:-prestapro_prod};Username=${POSTGRES_USER:-prestapro_user};Password=${POSTGRES_PASSWORD:-PrestaProSecurePassword2026!}"
-      JWT_KEY: "${JWT_KEY:-PrestaPro-Super-Secret-Production-JWT-Key-32-Characters-Min!}"
-      JWT_ISSUER: "${JWT_ISSUER:-PrestaProAPI}"
-      JWT_AUDIENCE: "${JWT_AUDIENCE:-PrestaProApp}"
+      DATABASE_URL: "Host=postgres_db;Port=5432;Database=${POSTGRES_DB:-prestapro_prod};Username=${POSTGRES_USER:-prestapro_user};Password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en el archivo .env}"
+      JWT_KEY: "${JWT_KEY:?Defina JWT_KEY (mínimo 32 caracteres) en el archivo .env}"
+      Jwt__Issuer: "${JWT_ISSUER:-PrestaPro}"
+      Jwt__Audience: "${JWT_AUDIENCE:-PrestaProFront}"
       FRONTEND_URL: "${FRONTEND_URL:-http://localhost}"
+      DEMO_MODE: "${DEMO_MODE:-false}"
+      PAYMENTS_WEBHOOK_SECRET: "${PAYMENTS_WEBHOOK_SECRET:-}"
+      SUPERADMIN_USER: "${SUPERADMIN_USER:-}"
+      SUPERADMIN_PASSWORD: "${SUPERADMIN_PASSWORD:-}"
+      SUPERADMIN_EMAIL: "${SUPERADMIN_EMAIL:-}"
+      EMAIL_PASSWORD: "${EMAIL_PASSWORD:-}"
     volumes:
       - uploads_data:/app/Uploads
     ports:
-      - "5000:5000"
+      # Sólo accesible desde el host: el tráfico público entra por nginx (/api)
+      - "127.0.0.1:5000:5000"
 
-  # Frontend (React + Vite + Nginx)
+  # Frontend (React + Vite + Nginx con reverse proxy hacia la API)
   frontend:
     build:
       context: ./PrestaPro-Front
       dockerfile: Dockerfile
+      args:
+        VITE_API_URL: "${VITE_API_URL:-/api}"
     container_name: prestapro_frontend
     restart: unless-stopped
     depends_on:
@@ -66,4 +77,3 @@ volumes:
   postgres_data:
   redis_data:
   uploads_data:
-

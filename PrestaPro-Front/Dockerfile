@@ -1,11 +1,14 @@
 # Build stage
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 
 COPY package*.json ./
 RUN npm ci
 
 COPY . .
+# URL base de la API embebida en el bundle. Por defecto "/api", que nginx redirige al contenedor "api".
+ARG VITE_API_URL=/api
+ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
 # Production Nginx stage

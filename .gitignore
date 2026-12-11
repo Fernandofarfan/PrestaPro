@@ -621,6 +621,6 @@ FodyWeavers.xsd
 *.db
 *.db-shm
 *.db-wal
-TuCredito-API/Uploads/
+PrestaPro-API/Uploads/
 dist/
 .vs/

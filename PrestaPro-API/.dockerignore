@@ -1,0 +1,13 @@
+bin/
+obj/
+Uploads/
+*.db
+*.db-shm
+*.db-wal
+*.user
+.vs/
+node_modules/
+appsettings.Development.json
+Properties/launchSettings.json
+Dockerfile
+.dockerignore
