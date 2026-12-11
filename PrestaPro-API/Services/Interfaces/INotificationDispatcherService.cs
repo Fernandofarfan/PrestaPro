@@ -7,6 +7,6 @@ public interface INotificationDispatcherService
 {
     Task<NotificationSummaryDto> GetNotificationSummaryAsync(int prestamistaId);
     Task<NotificationItemDto> SendNotificationAsync(int prestamistaId, SendNotificationRequestDto request);
-    Task<int> DispatchAutomaticRemindersAsync();
+    Task<int> DispatchAutomaticRemindersAsync(int prestamistaId);
     Task<NotificationTemplatePreviewDto> GetTemplatePreviewAsync(int prestamistaId, int dni, string tipoPlantilla, int? idCuota);
 }

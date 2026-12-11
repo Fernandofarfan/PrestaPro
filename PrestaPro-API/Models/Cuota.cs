@@ -22,7 +22,7 @@ public partial class Cuota
     public decimal? Interes { get; set; }
 
     public decimal? SaldoPendiente { get; set; }
-    public byte[]? RowVersion { get; set; }
+    public byte[] RowVersion { get; set; }
 
     public virtual EstadosCuota IdEstadoNavigation { get; set; }
 

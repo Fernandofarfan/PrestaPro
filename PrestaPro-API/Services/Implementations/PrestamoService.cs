@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using PrestaPro.Controllers;
+using PrestaPro.Core;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Security;
@@ -90,7 +91,7 @@ namespace PrestaPro.Services.Implementations
                 foreach (var term in terms)
                 {
                     query = query.Where(p => 
-                        p.DniPrestatarioNavigation.Nombre.Contains(term) || 
+                        p.DniPrestatarioNavigation!.Nombre.Contains(term) || 
                         p.DniPrestatarioNavigation.Apellido.Contains(term) ||
                         p.DniPrestatario.ToString().Contains(term));
                 }
@@ -131,7 +132,7 @@ namespace PrestaPro.Services.Implementations
                 foreach (var term in terms)
                 {
                     query = query.Where(p => 
-                        p.DniPrestatarioNavigation.Nombre.Contains(term) || 
+                        p.DniPrestatarioNavigation!.Nombre.Contains(term) || 
                         p.DniPrestatarioNavigation.Apellido.Contains(term) ||
                         p.DniPrestatario.ToString().Contains(term));
                 }
@@ -394,6 +395,19 @@ namespace PrestaPro.Services.Implementations
             };
         }
 
+        private async Task<decimal> CalcularMoraPendienteAsync(Prestamo prestamo, IReadOnlyCollection<Cuota> cuotasVencidas, DateTime fechaCalculo, CancellationToken cancellationToken)
+        {
+            if (cuotasVencidas.Count == 0) return 0;
+
+            var prestamista = await _context.Prestamistas.FindAsync(new object[] { prestamo.IdPrestamista }, cancellationToken);
+            var tasaMora = prestamo.TasaMoraDiaria ?? prestamista?.TasaMoraDiaria ?? 1.0m;
+            var diasGracia = prestamo.DiasGracia ?? prestamista?.DiasGracia ?? 0;
+            var moraCobrada = await _context.ObtenerMoraCobradaAsync(cuotasVencidas.Select(c => c.IdCuota), cancellationToken);
+
+            return cuotasVencidas.Sum(c => Math.Max(0,
+                _calculadora.CalcularInteresMoratorio(c.Monto, c.FecVto, fechaCalculo, tasaMora, diasGracia) - moraCobrada.GetValueOrDefault(c.IdCuota)));
+        }
+
         public async Task<RefinanciacionPreviewDTO> GetRefinanciacionPreview(int prestamoId, CancellationToken cancellationToken = default)
         {
             if (prestamoId <= 0) throw new ArgumentException("ID inválido");
@@ -404,30 +418,23 @@ namespace PrestaPro.Services.Implementations
 
             if (prestamo == null) throw new ArgumentException("Préstamo no encontrado");
 
-            var prestamista = await _context.Prestamistas.FindAsync(new object[] { _currentUser.TenantId }, cancellationToken);
-            decimal tasaMora = prestamista?.TasaMoraDiaria ?? 1.0m;
-            int diasGracia = prestamista?.DiasGracia ?? 0;
-
             var cuotasPendientes = prestamo.Cuota.Where(c => c.IdEstado == 1 || c.IdEstado == 3).ToList();
             var cuotasVencidas = cuotasPendientes.Where(c => c.FecVto.Date < DateTime.Today).ToList();
 
-            decimal capitalPendiente = cuotasPendientes.Sum(c => (c.SaldoPendiente ?? c.Monto) - (c.Interes ?? 0));
-            decimal interesesPendientes = cuotasPendientes.Sum(c => c.Interes ?? 0);
-            decimal moraAcumulada = 0;
+            // Deuda consolidada = Capital pendiente + Intereses vencidos (devengados) + Mora pendiente.
+            // Los intereses de cuotas futuras no se consolidan: el nuevo plan cobra su propio interés.
+            decimal capitalPendiente = cuotasPendientes.Sum(ImputacionFinanciera.CapitalPendiente);
+            decimal interesesVencidos = cuotasVencidas.Sum(ImputacionFinanciera.InteresPendiente);
+            decimal moraAcumulada = await CalcularMoraPendienteAsync(prestamo, cuotasVencidas, DateTime.Today, cancellationToken);
 
-            foreach (var cv in cuotasVencidas)
-            {
-                moraAcumulada += _calculadora.CalcularInteresMoratorio(cv.Monto, cv.FecVto, DateTime.Today, tasaMora, diasGracia);
-            }
-
-            decimal totalDeuda = cuotasPendientes.Sum(c => c.SaldoPendiente ?? c.Monto) + moraAcumulada;
+            decimal totalDeuda = Math.Round(capitalPendiente + interesesVencidos + moraAcumulada, 2);
 
             return new RefinanciacionPreviewDTO
             {
                 IdPrestamoOriginal = prestamoId,
-                CapitalPendiente = capitalPendiente,
-                InteresesPendientes = interesesPendientes,
-                PunitoriosMora = moraAcumulada,
+                CapitalPendiente = Math.Round(capitalPendiente, 2),
+                InteresesPendientes = Math.Round(interesesVencidos, 2),
+                PunitoriosMora = Math.Round(moraAcumulada, 2),
                 DeudaTotalConsolidada = totalDeuda,
                 QuitaPropuesta = 0,
                 NuevoMontoAFinanciar = totalDeuda,
@@ -530,13 +537,10 @@ namespace PrestaPro.Services.Implementations
 
             if (prestamo == null) throw new ArgumentException("Préstamo no encontrado.");
 
-            var prestamista = await _context.Prestamistas.FindAsync(new object[] { _currentUser.TenantId }, cancellationToken);
-            decimal tasaMora = prestamista?.TasaMoraDiaria ?? 1.0m;
-            int diasGracia = prestamista?.DiasGracia ?? 0;
-
             var cuotasTotales = prestamo.Cuota.Count;
             var cuotasPagadas = prestamo.Cuota.Count(c => c.IdEstado == 2);
             var cuotasPendientes = prestamo.Cuota.Where(c => c.IdEstado != 2).ToList();
+            var nombrePrestatario = $"{prestamo.DniPrestatarioNavigation?.Nombre} {prestamo.DniPrestatarioNavigation?.Apellido}".Trim();
 
             if (!cuotasPendientes.Any())
             {
@@ -544,7 +548,7 @@ namespace PrestaPro.Services.Implementations
                 {
                     IdPrestamo = prestamoId,
                     DniPrestatario = prestamo.DniPrestatario,
-                    NombrePrestatario = $"{prestamo.DniPrestatarioNavigation?.Nombre} {prestamo.DniPrestatarioNavigation?.Apellido}".Trim(),
+                    NombrePrestatario = nombrePrestatario,
                     Moneda = prestamo.Moneda,
                     CuotasTotales = cuotasTotales,
                     CuotasPagadas = cuotasPagadas,
@@ -558,26 +562,23 @@ namespace PrestaPro.Services.Implementations
                 };
             }
 
-            decimal saldoSinDescuento = cuotasPendientes.Sum(c => c.SaldoPendiente ?? c.Monto);
-            decimal interesesFuturos = cuotasPendientes.Sum(c => c.Interes ?? 0);
-            decimal capitalPendiente = cuotasPendientes.Sum(c => (c.SaldoPendiente ?? c.Monto) - (c.Interes ?? 0));
-            if (capitalPendiente < 0) capitalPendiente = 0;
+            var hoy = DateTime.Today;
+            var cuotasVencidas = cuotasPendientes.Where(c => c.FecVto.Date < hoy).ToList();
+            var cuotasFuturas = cuotasPendientes.Where(c => c.FecVto.Date >= hoy).ToList();
 
-            decimal moraAcumulada = 0;
-            var cuotasVencidas = cuotasPendientes.Where(c => c.FecVto.Date < DateTime.Today).ToList();
-            foreach (var cv in cuotasVencidas)
-            {
-                moraAcumulada += _calculadora.CalcularInteresMoratorio(cv.Monto, cv.FecVto, DateTime.Today, tasaMora, diasGracia);
-            }
-
-            decimal totalLiquidacion = Math.Round(capitalPendiente + moraAcumulada, 2);
-            decimal ahorro = Math.Max(0, saldoSinDescuento - totalLiquidacion);
+            // Regla de liquidación: se bonifica el 100% del interés no devengado (cuotas futuras); las cuotas
+            // vencidas se cancelan por su saldo completo (capital + interés devengado) más la mora pendiente.
+            decimal saldoSinDescuento = cuotasPendientes.Sum(ImputacionFinanciera.SaldoCuota);
+            decimal capitalPendiente = cuotasPendientes.Sum(ImputacionFinanciera.CapitalPendiente);
+            decimal interesesFuturos = cuotasFuturas.Sum(ImputacionFinanciera.InteresPendiente);
+            decimal moraAcumulada = await CalcularMoraPendienteAsync(prestamo, cuotasVencidas, hoy, cancellationToken);
+            decimal totalLiquidacion = Math.Round(saldoSinDescuento - interesesFuturos + moraAcumulada, 2);
 
             return new PayoffPreviewDTO
             {
                 IdPrestamo = prestamoId,
                 DniPrestatario = prestamo.DniPrestatario,
-                NombrePrestatario = $"{prestamo.DniPrestatarioNavigation?.Nombre} {prestamo.DniPrestatarioNavigation?.Apellido}".Trim(),
+                NombrePrestatario = nombrePrestatario,
                 Moneda = prestamo.Moneda,
                 CuotasTotales = cuotasTotales,
                 CuotasPagadas = cuotasPagadas,
@@ -587,7 +588,7 @@ namespace PrestaPro.Services.Implementations
                 InteresesFuturosBonificados = Math.Round(interesesFuturos, 2),
                 MoraAcumulada = Math.Round(moraAcumulada, 2),
                 TotalLiquidacion = totalLiquidacion,
-                AhorroTotal = Math.Round(ahorro, 2),
+                AhorroTotal = Math.Round(interesesFuturos, 2),
                 FechaCalculo = DateTime.UtcNow
             };
         }
@@ -596,6 +597,16 @@ namespace PrestaPro.Services.Implementations
         {
             if (prestamoId <= 0) throw new ArgumentException("ID inválido");
             if (request.MontoLiquidacion <= 0) throw new ArgumentException("El monto de liquidación debe ser mayor a 0.");
+            if (request.DescuentoQuitaMora < 0) throw new ArgumentException("El descuento no puede ser negativo.");
+
+            var cajaCerrada = await _context.CierresCajas
+                .AnyAsync(c => c.IdPrestamista == _currentUser.TenantId && c.FechaCierre.Date == DateTime.Today && c.Estado == "Cerrado", cancellationToken);
+            if (cajaCerrada)
+                throw new InvalidOperationException("La caja del día ya se encuentra cerrada. No se pueden asentar cobros.");
+
+            var preview = await GetPayoffPreview(prestamoId, cancellationToken);
+            if (request.MontoLiquidacion + request.DescuentoQuitaMora < preview.TotalLiquidacion - 0.01m)
+                throw new ArgumentException($"El monto abonado más el descuento ({request.MontoLiquidacion + request.DescuentoQuitaMora:N2}) no cubre el total de la liquidación ({preview.TotalLiquidacion:N2}). Actualice la liquidación e intente nuevamente.");
 
             using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             try
@@ -611,6 +622,12 @@ namespace PrestaPro.Services.Implementations
 
                 var cuotasPendientes = prestamo.Cuota.Where(c => c.IdEstado != 2).OrderBy(c => c.NroCuota).ToList();
                 if (!cuotasPendientes.Any()) throw new InvalidOperationException("No hay cuotas pendientes para cancelar.");
+
+                // Desglose contable del cobro: 1° mora (neta de la quita), 2° interés devengado, 3° capital.
+                var interesesDevengados = cuotasPendientes.Where(c => c.FecVto.Date < DateTime.Today).Sum(ImputacionFinanciera.InteresPendiente);
+                var montoMora = Math.Min(request.MontoLiquidacion, Math.Max(0, preview.MoraAcumulada - request.DescuentoQuitaMora));
+                var montoInteres = Math.Min(request.MontoLiquidacion - montoMora, interesesDevengados);
+                var montoCapital = request.MontoLiquidacion - montoMora - montoInteres;
 
                 foreach (var cuota in cuotasPendientes)
                 {
@@ -629,16 +646,19 @@ namespace PrestaPro.Services.Implementations
                     IdMedioPago = request.IdMedioPago > 0 ? request.IdMedioPago : 1,
                     Monto = request.MontoLiquidacion,
                     FecPago = DateTime.Today,
-                    Estado = "Aprobado",
+                    Estado = ImputacionFinanciera.EstadoPagoAprobado,
                     Saldo = 0,
                     Descuento = request.DescuentoQuitaMora,
-                    Observaciones = string.IsNullOrWhiteSpace(request.Observaciones)
+                    MontoMora = montoMora,
+                    MontoInteres = montoInteres,
+                    MontoCapital = montoCapital,
+                    IdUsuarioCobrador = _currentUser.PrestamistaId,
+                    Observaciones = ImputacionFinanciera.Truncar(string.IsNullOrWhiteSpace(request.Observaciones)
                         ? $"Cancelación Anticipada Total / Libre Deuda - Préstamo #{prestamo.IdPrestamo}"
-                        : request.Observaciones
+                        : request.Observaciones, 255)
                 };
 
                 await _context.Pagos.AddAsync(pago, cancellationToken);
-                await _context.SaveChangesAsync(cancellationToken);
 
                 var medioPagoDesc = (await _context.MediosDePagos.FindAsync(new object[] { pago.IdMedioPago }, cancellationToken))?.Descripcion ?? "Efectivo";
 
@@ -647,11 +667,11 @@ namespace PrestaPro.Services.Implementations
                     IdPrestamista = prestamo.IdPrestamista,
                     Fecha = DateTime.Today,
                     Tipo = "Ingreso",
-                    Concepto = $"Liquidación Anticipada Total Préstamo #{prestamo.IdPrestamo} ({prestamo.DniPrestatarioNavigation?.Nombre} {prestamo.DniPrestatarioNavigation?.Apellido})",
+                    Concepto = ImputacionFinanciera.Truncar($"Liquidación Anticipada Total Préstamo #{prestamo.IdPrestamo} ({prestamo.DniPrestatarioNavigation?.Nombre} {prestamo.DniPrestatarioNavigation?.Apellido})", 255),
                     Monto = request.MontoLiquidacion,
                     MedioPago = medioPagoDesc,
                     IdPrestamo = prestamo.IdPrestamo,
-                    IdPago = pago.IdPago,
+                    PagoNavigation = pago,
                     FechaCreacion = DateTime.UtcNow
                 });
 

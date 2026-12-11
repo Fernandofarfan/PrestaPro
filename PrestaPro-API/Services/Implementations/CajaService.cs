@@ -369,9 +369,9 @@ public class CajaService : ICajaService
         var pagosDelDia = await _context.Pagos
             .Include(p => p.IdMedioPagoNavigation)
             .Include(p => p.IdCuotaNavigation)
-                .ThenInclude(c => c.IdPrestamoNavigation)
+                .ThenInclude(c => c!.IdPrestamoNavigation)
                     .ThenInclude(pr => pr.DniPrestatarioNavigation)
-            .Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == tenantId
+            .Where(p => p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == tenantId
                      && p.FecPago.Date == targetDate
                      && p.Estado == "Aprobado")
             .OrderByDescending(p => p.IdPago)
@@ -469,8 +469,8 @@ public class CajaService : ICajaService
         // Obtener pagos del cobrador pendientes de traspaso a bóveda
         var pagosPendientes = await _context.Pagos
             .Include(p => p.IdCuotaNavigation)
-                .ThenInclude(c => c.IdPrestamoNavigation)
-            .Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == tenantId
+                .ThenInclude(c => c!.IdPrestamoNavigation)
+            .Where(p => p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == tenantId
                      && p.IdUsuarioCobrador == dto.IdCobrador
                      && p.Estado == "Aprobado"
                      && p.IdEntregaBoveda == null)

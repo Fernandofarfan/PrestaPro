@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using PrestaPro.Core;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Models.Enums;
@@ -24,6 +25,7 @@ namespace PrestaPro.Services.Implementations
 
         private const int CUOTA_PENDIENTE = (int)EstadoCuota.Pendiente;
         private const int CUOTA_SALDADA = (int)EstadoCuota.Saldada;
+        private const int CUOTA_VENCIDA = (int)EstadoCuota.Vencida;
 
         private const int PRESTAMO_ACTIVO = (int)EstadoPrestamo.Activo;
         private const int PRESTAMO_FINALIZADO = (int)EstadoPrestamo.Finalizado;
@@ -47,9 +49,9 @@ namespace PrestaPro.Services.Implementations
         {
             return await _context.Pagos
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.DniPrestatarioNavigation)
-                .Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
+                .Where(p => p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
                 .OrderByDescending(p => p.FecPago)
                 .ToListAsync(cancellationToken);
         }
@@ -60,9 +62,9 @@ namespace PrestaPro.Services.Implementations
 
             var pago = await _context.Pagos
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
                 .FirstOrDefaultAsync(p => p.IdPago == id
-                    && p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId, cancellationToken);
+                    && p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId, cancellationToken);
 
             if (pago == null) throw new ArgumentException("No se encontró el pago indicado.");
 
@@ -75,8 +77,8 @@ namespace PrestaPro.Services.Implementations
 
             return await _context.Pagos
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
-                .Where(p => p.IdCuotaNavigation.IdPrestamo == id
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
+                .Where(p => p.IdCuotaNavigation!.IdPrestamo == id
                     && p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
                 .OrderByDescending(p => p.FecPago)
                 .ToListAsync(cancellationToken);
@@ -95,9 +97,9 @@ namespace PrestaPro.Services.Implementations
             var query = _context.Pagos
                 .AsNoTracking()
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.DniPrestatarioNavigation)
-                .Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
+                .Where(p => p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
                 .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(nombre))
@@ -106,7 +108,7 @@ namespace PrestaPro.Services.Implementations
                 foreach (var term in terms)
                 {
                     query = query.Where(p =>
-                        p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatarioNavigation.Nombre.Contains(term) ||
+                        p.IdCuotaNavigation!.IdPrestamoNavigation.DniPrestatarioNavigation!.Nombre.Contains(term) ||
                         p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatarioNavigation.Apellido.Contains(term) ||
                         p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatario.ToString().Contains(term));
                 }
@@ -132,9 +134,9 @@ namespace PrestaPro.Services.Implementations
             var query = _context.Pagos
                 .AsNoTracking()
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.DniPrestatarioNavigation)
-                .Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
+                .Where(p => p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
                 .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(nombre))
@@ -143,7 +145,7 @@ namespace PrestaPro.Services.Implementations
                 foreach (var term in terms)
                 {
                     query = query.Where(p =>
-                        p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatarioNavigation.Nombre.Contains(term) ||
+                        p.IdCuotaNavigation!.IdPrestamoNavigation.DniPrestatarioNavigation!.Nombre.Contains(term) ||
                         p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatarioNavigation.Apellido.Contains(term) ||
                         p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatario.ToString().Contains(term));
                 }
@@ -234,6 +236,8 @@ namespace PrestaPro.Services.Implementations
                     var tasaMora = prestamo.TasaMoraDiaria ?? prestamista?.TasaMoraDiaria ?? 1.0m;
                     var diasGracia = prestamo.DiasGracia ?? prestamista?.DiasGracia ?? 0;
                     moraCalculada = _calculadora.CalcularInteresMoratorio(cuotaObjetivo.Monto, cuotaObjetivo.FecVto, pago.FecPago, tasaMora, diasGracia);
+                    var moraCobrada = await _context.ObtenerMoraCobradaAsync(new[] { cuotaObjetivo.IdCuota }, cancellationToken);
+                    moraCalculada = Math.Max(0, moraCalculada - moraCobrada.GetValueOrDefault(cuotaObjetivo.IdCuota));
                 }
 
                 decimal fondoRestante = pago.Monto;
@@ -243,7 +247,7 @@ namespace PrestaPro.Services.Implementations
                 fondoRestante -= moraImputada;
 
                 // 2° Imputación a Intereses Compensatorios de la cuota
-                decimal interesPendiente = Math.Max(0, cuotaObjetivo.Interes ?? 0);
+                decimal interesPendiente = ImputacionFinanciera.InteresPendiente(cuotaObjetivo);
                 decimal interesImputado = Math.Min(fondoRestante, interesPendiente);
                 fondoRestante -= interesImputado;
 
@@ -274,6 +278,7 @@ namespace PrestaPro.Services.Implementations
                         prestatario.SaldoAFavor += excedenteSaldoAFavor;
                     }
                     pago.SaldoAFavorGenerado = excedenteSaldoAFavor;
+                    pago.MontoCapital = Math.Max(0, capitalImputado - excedenteSaldoAFavor);
                 }
 
                 // Actualizar saldo de cuota
@@ -284,7 +289,7 @@ namespace PrestaPro.Services.Implementations
                     cuotaObjetivo.IdEstado = CUOTA_SALDADA;
                     cuotaObjetivo.SaldoPendiente = 0;
                 }
-                else
+                else if (cuotaObjetivo.IdEstado != CUOTA_VENCIDA)
                 {
                     cuotaObjetivo.IdEstado = CUOTA_PENDIENTE;
                 }
@@ -357,9 +362,9 @@ namespace PrestaPro.Services.Implementations
 
             var pago = await _context.Pagos
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
                 .FirstOrDefaultAsync(p => p.IdPago == id
-                    && p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId, cancellationToken);
+                    && p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId, cancellationToken);
             if (pago == null) throw new ArgumentException("No se encontró el pago indicado.");
 
             pago.Estado = estado;
@@ -377,9 +382,9 @@ namespace PrestaPro.Services.Implementations
             {
                 var pago = await _context.Pagos
                     .Include(p => p.IdCuotaNavigation)
-                        .ThenInclude(c => c.IdPrestamoNavigation)
+                        .ThenInclude(c => c!.IdPrestamoNavigation)
                     .FirstOrDefaultAsync(p => p.IdPago == id
-                        && p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId, cancellationToken);
+                        && p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId, cancellationToken);
 
                 if (pago == null) throw new ArgumentException("No se encontró el pago indicado.");
 
@@ -390,7 +395,7 @@ namespace PrestaPro.Services.Implementations
                     throw new InvalidOperationException("El pago ya se encuentra anulado o cancelado.");
                 }
 
-                var cuota = pago.IdCuotaNavigation;
+                var cuota = pago.IdCuotaNavigation ?? throw new InvalidOperationException("El pago no tiene una cuota asociada.");
                 var prestamo = cuota.IdPrestamoNavigation;
 
                 var montoAmortizado = pago.Monto + pago.Descuento - pago.Recargo;
@@ -504,6 +509,7 @@ namespace PrestaPro.Services.Implementations
                 int cuotasParciales = 0;
                 var detallePagos = new List<PagoDetalleCascadaDTO>();
                 var pagosCreados = new List<Pago>();
+                var moraCobradaPorCuota = await _context.ObtenerMoraCobradaAsync(cuotasPendientes.Select(c => c.IdCuota), cancellationToken);
 
                 foreach (var cuota in cuotasPendientes)
                 {
@@ -515,7 +521,8 @@ namespace PrestaPro.Services.Implementations
                     decimal moraCalculada = 0;
                     if (cuota.FecVto.Date < fechaPago)
                     {
-                        moraCalculada = _calculadora.CalcularInteresMoratorio(cuota.Monto, cuota.FecVto, fechaPago, tasaMora, diasGracia);
+                        moraCalculada = Math.Max(0, _calculadora.CalcularInteresMoratorio(cuota.Monto, cuota.FecVto, fechaPago, tasaMora, diasGracia)
+                            - moraCobradaPorCuota.GetValueOrDefault(cuota.IdCuota));
                     }
 
                     var totalRequeridoCuota = saldoCuota + moraCalculada;
@@ -527,9 +534,7 @@ namespace PrestaPro.Services.Implementations
                     decimal moraImputada = Math.Min(montoAplicado, moraCalculada);
                     decimal netoParaCuota = montoAplicado - moraImputada;
 
-                    decimal interesCuota = Math.Max(0, cuota.Interes ?? 0);
-                    decimal interesImputado = Math.Min(netoParaCuota, interesCuota);
-                    decimal capitalImputado = netoParaCuota - interesImputado;
+                    var (interesImputado, capitalImputado) = ImputacionFinanciera.ImputarInteresYCapital(cuota, netoParaCuota);
 
                     // Actualizar saldo de la cuota
                     var nuevoSaldoCuota = Math.Max(0, saldoCuota - netoParaCuota);
@@ -543,7 +548,7 @@ namespace PrestaPro.Services.Implementations
                     }
                     else
                     {
-                        cuota.IdEstado = CUOTA_PENDIENTE;
+                        if (cuota.IdEstado != CUOTA_VENCIDA) cuota.IdEstado = CUOTA_PENDIENTE;
                         cuotasParciales++;
                     }
 

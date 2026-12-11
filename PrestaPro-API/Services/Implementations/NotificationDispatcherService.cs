@@ -195,22 +195,29 @@ public class NotificationDispatcherService : INotificationDispatcherService
         };
     }
 
-    public async Task<int> DispatchAutomaticRemindersAsync()
+    public async Task<int> DispatchAutomaticRemindersAsync(int prestamistaId)
     {
         var hoy = DateTime.Today;
+        var inicioDiaUtc = DateTime.UtcNow.Date;
         var cuotasHoy = await _context.Cuotas
             .Include(c => c.IdPrestamoNavigation)
             .ThenInclude(p => p.DniPrestatarioNavigation)
-            .Where(c => c.IdPrestamoNavigation.IdEstado == 1 &&
+            .Where(c => c.IdPrestamoNavigation.IdPrestamista == prestamistaId &&
+                        c.IdPrestamoNavigation.IdEstado == 1 &&
                         c.IdEstado == 1 &&
                         c.FecVto.Date == hoy)
             .ToListAsync();
+
+        var dnisYaNotificados = (await _context.NotificacionLogs
+            .Where(n => n.IdPrestamista == prestamistaId && n.TipoPlantilla == "VencimientoHoy" && n.Fecha >= inicioDiaUtc)
+            .Select(n => n.Dni)
+            .ToListAsync()).ToHashSet();
 
         int count = 0;
         foreach (var c in cuotasHoy)
         {
             var p = c.IdPrestamoNavigation.DniPrestatarioNavigation;
-            if (p != null)
+            if (p != null && dnisYaNotificados.Add(p.Dni))
             {
                 var logEntity = new NotificacionLog
                 {

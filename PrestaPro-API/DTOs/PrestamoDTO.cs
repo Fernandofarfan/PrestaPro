@@ -46,4 +46,6 @@ namespace PrestaPro.DTOs;
         public decimal GastosAdministrativos { get; set; } = 0m;
         public decimal SeguroVida { get; set; } = 0m;
         public string? HashContrato { get; set; }
+
+        public decimal SaldoRestante { get; set; }
     }

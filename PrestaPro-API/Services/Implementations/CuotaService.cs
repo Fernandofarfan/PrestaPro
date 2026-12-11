@@ -32,7 +32,7 @@ namespace PrestaPro.Services.Implementations
                 if (prestamo == null)
                     return Result<bool>.Failure("El préstamo no existe.");
 
-                if (prestamo.IdPrestamista != _currentUser.PrestamistaId)
+                if (prestamo.IdPrestamista != _currentUser.TenantId)
                     return Result<bool>.Failure("El préstamo no existe.");
 
                 if (prestamo.IdEstado == 2)
@@ -85,7 +85,7 @@ namespace PrestaPro.Services.Implementations
                 var query = _context.Cuotas
                     .Include(c => c.IdPrestamoNavigation)
                         .ThenInclude(p => p.DniPrestatarioNavigation)
-                    .Where(c => c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId)
+                    .Where(c => c.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
                     .AsQueryable();
 
                 if (estado.HasValue)
@@ -100,7 +100,7 @@ namespace PrestaPro.Services.Implementations
                     foreach (var term in terms)
                     {
                         query = query.Where(c =>
-                            c.IdPrestamoNavigation.DniPrestatarioNavigation.Nombre.Contains(term) ||
+                            c.IdPrestamoNavigation.DniPrestatarioNavigation!.Nombre.Contains(term) ||
                             c.IdPrestamoNavigation.DniPrestatarioNavigation.Apellido.Contains(term) ||
                             c.IdPrestamoNavigation.DniPrestatario.ToString().Contains(term));
                     }
@@ -128,7 +128,7 @@ namespace PrestaPro.Services.Implementations
                 var cuota = await _context.Cuotas
                     .Include(c => c.IdPrestamoNavigation)
                     .FirstOrDefaultAsync(c => c.IdCuota == id
-                        && c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
+                        && c.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId, cancellationToken);
                 if (cuota == null)
                     return Result<Cuota>.Failure("La cuota no existe.");
 
@@ -150,7 +150,7 @@ namespace PrestaPro.Services.Implementations
                 var dbCuota = await _context.Cuotas
                     .Include(c => c.IdPrestamoNavigation)
                     .FirstOrDefaultAsync(c => c.IdCuota == cuota.IdCuota
-                        && c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId, cancellationToken);
+                        && c.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId, cancellationToken);
                 if (dbCuota == null)
                     return Result<bool>.Failure("La cuota no existe.");
 
@@ -196,7 +196,7 @@ namespace PrestaPro.Services.Implementations
                 var count = await _context.Cuotas
                     .Where(c => c.IdEstado == ESTADO_PENDIENTE
                              && c.FecVto.Date < DateTime.Today
-                             && c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId)
+                             && c.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.IdEstado, estadoVencida), cancellationToken);
 
                 return Result<int>.Success(count);
@@ -216,7 +216,7 @@ namespace PrestaPro.Services.Implementations
 
                 var cuotas = await _context.Cuotas
                     .Where(c => c.IdPrestamo == idPrestamo
-                             && c.IdPrestamoNavigation.IdPrestamista == _currentUser.PrestamistaId)
+                             && c.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId)
                     .ToListAsync(cancellationToken);
 
                 return Result<List<Cuota>>.Success(cuotas);

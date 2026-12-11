@@ -38,7 +38,7 @@ public class CalculadoraService : ICalculadoraService
 
         var diasConMora = diasAtraso - Math.Max(0, diasGracia);
 
-        if (tasaDiaria <= 0) tasaDiaria = 1.0m;
+        if (tasaDiaria <= 0) return 0;
 
         var interes = montoCuotaOriginal * (tasaDiaria / 100m) * diasConMora;
         return Math.Round(interes, 2, MidpointRounding.AwayFromZero);
@@ -73,10 +73,9 @@ public class CalculadoraService : ICalculadoraService
     public static bool EsFeriado(DateTime fecha, string codigoPais = "AR")
     {
         var key = fecha.ToString("dd-MM");
-        if (FeriadosPorPais.TryGetValue(codigoPais, out var feriados) && feriados.Contains(key))
-            return true;
-
-        return FeriadosPorPais["AR"].Contains(key);
+        return FeriadosPorPais.TryGetValue(codigoPais, out var feriados)
+            ? feriados.Contains(key)
+            : FeriadosPorPais["AR"].Contains(key);
     }
 
     private static bool EsFeriadoOFeriadoPuente(DateTime fecha)

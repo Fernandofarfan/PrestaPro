@@ -84,11 +84,11 @@ namespace PrestaPro.Tests
             Assert.True(ok);
 
             var updatedCuota = await db.Cuotas.FindAsync(1);
-            Assert.Equal(0, updatedCuota.SaldoPendiente);
+            Assert.Equal(0, updatedCuota!.SaldoPendiente);
             Assert.Equal(2, updatedCuota.IdEstado); // Saldada
 
             var updatedPrestamo = await db.Prestamos.FindAsync(1);
-            Assert.Equal(0, updatedPrestamo.SaldoRestante);
+            Assert.Equal(0, updatedPrestamo!.SaldoRestante);
             Assert.Equal(2, updatedPrestamo.IdEstado); // Finalizado
 
             var cajaMov = await db.CajaMovimientos.FirstOrDefaultAsync(c => c.IdPrestamo == 1);
@@ -154,15 +154,15 @@ namespace PrestaPro.Tests
             Assert.True(ok);
 
             var updatedPago = await db.Pagos.FindAsync(50);
-            Assert.Equal("Anulado", updatedPago.Estado);
+            Assert.Equal("Anulado", updatedPago!.Estado);
             Assert.Contains("[ANULADO]", updatedPago.Observaciones);
 
             var updatedCuota = await db.Cuotas.FindAsync(2);
-            Assert.Equal(10000, updatedCuota.SaldoPendiente);
+            Assert.Equal(10000, updatedCuota!.SaldoPendiente);
             Assert.Equal(1, updatedCuota.IdEstado); // Pendiente
 
             var updatedPrestamo = await db.Prestamos.FindAsync(2);
-            Assert.Equal(10000, updatedPrestamo.SaldoRestante);
+            Assert.Equal(10000, updatedPrestamo!.SaldoRestante);
             Assert.Equal(1, updatedPrestamo.IdEstado); // Reactivado a Activo
 
             var egresoCaja = await db.CajaMovimientos.FirstOrDefaultAsync(c => c.IdPago == 50 && c.Tipo == "Egreso");

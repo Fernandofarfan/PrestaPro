@@ -53,7 +53,7 @@ namespace PrestaPro.Services.Implementations
             if (prestatario.Dni <= 0)
                 throw new ArgumentException("El DNI es inválido.");
 
-            var existe = await _context.Prestatarios.AnyAsync(p => p.Dni == prestatario.Dni, cancellationToken);
+            var existe = await _context.Prestatarios.IgnoreQueryFilters().AnyAsync(p => p.Dni == prestatario.Dni, cancellationToken);
             if (existe)
                 throw new ArgumentException("Ya existe un prestatario con ese DNI.");
 
@@ -77,6 +77,7 @@ namespace PrestaPro.Services.Implementations
                     else
                     {
                         prestatario.IdGaranteNavigation.EsActivo = true;
+                        prestatario.IdGaranteNavigation.IdPrestamista = prestatario.IdPrestamista;
                     }
                 }
             }

@@ -150,9 +150,9 @@ namespace PrestaPro.Services.Implementations
             var pagos = await _context.Pagos
                 .Include(p => p.IdMedioPagoNavigation)
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.DniPrestatarioNavigation)
-                .Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == tenantId
+                .Where(p => p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == tenantId
                          && p.FecPago.Date == targetDate
                          && p.Estado == "Aprobado")
                 .OrderByDescending(p => p.IdPago)

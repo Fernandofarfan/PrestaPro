@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using PrestaPro.Core;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Security;
@@ -44,7 +45,7 @@ namespace PrestaPro.Services.Implementations
             var cuotas = await query
                 .Where(c => c.FecVto <= targetDate.AddDays(7)) // Vencidas o que vencen en los próximos 7 días
                 .OrderBy(c => c.FecVto)
-                .ThenBy(c => c.IdPrestamoNavigation.DniPrestatarioNavigation.Domicilio)
+                .ThenBy(c => c.IdPrestamoNavigation.DniPrestatarioNavigation!.Domicilio)
                 .ToListAsync(cancellationToken);
 
             return cuotas.Select(c => new RutaCobroItemDTO
@@ -58,7 +59,7 @@ namespace PrestaPro.Services.Implementations
                 FecVto = c.FecVto,
                 IdEstadoCuota = c.IdEstado,
                 DniPrestatario = c.IdPrestamoNavigation.DniPrestatario,
-                NombrePrestatario = $"{c.IdPrestamoNavigation.DniPrestatarioNavigation.Nombre} {c.IdPrestamoNavigation.DniPrestatarioNavigation.Apellido}".Trim(),
+                NombrePrestatario = $"{c.IdPrestamoNavigation.DniPrestatarioNavigation!.Nombre} {c.IdPrestamoNavigation.DniPrestatarioNavigation!.Apellido}".Trim(),
                 Telefono = c.IdPrestamoNavigation.DniPrestatarioNavigation.Telefono,
                 Domicilio = c.IdPrestamoNavigation.DniPrestatarioNavigation.Domicilio,
                 FrecuenciaPago = c.IdPrestamoNavigation.FrecuenciaPago,
@@ -99,6 +100,7 @@ namespace PrestaPro.Services.Implementations
             var cobradorId = _currentUser.PrestamistaId > 0 ? _currentUser.PrestamistaId : tenantId;
             var rawProof = $"PAGO|{cuota.IdCuota}|{montoCobrado:F2}|{DateTime.UtcNow:O}|{request.Latitud}|{request.Longitud}";
             var proofHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawProof)));
+            var (interesImputado, capitalImputado) = ImputacionFinanciera.ImputarInteresYCapital(cuota, montoCobrado);
 
             // Create Pago
             var pago = new Pago
@@ -115,6 +117,8 @@ namespace PrestaPro.Services.Implementations
                 Latitud = request.Latitud,
                 Longitud = request.Longitud,
                 HashComprobante = proofHash,
+                MontoInteres = interesImputado,
+                MontoCapital = capitalImputado,
                 Observaciones = request.Observaciones ?? "Cobro express en ruta de calle"
             };
             _context.Pagos.Add(pago);
@@ -146,7 +150,7 @@ namespace PrestaPro.Services.Implementations
                 Monto = montoCobrado,
                 MedioPago = request.IdMedioPago == 1 ? "Efectivo" : "Transferencia",
                 IdPrestamo = prestamo.IdPrestamo,
-                IdPago = pago.IdPago,
+                PagoNavigation = pago,
                 Observaciones = request.Observaciones ?? "Cobro express en ruta de calle (GPS registrado)",
                 FechaCreacion = DateTime.UtcNow
             };

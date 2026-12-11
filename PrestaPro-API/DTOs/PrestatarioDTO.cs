@@ -25,6 +25,9 @@ namespace PrestaPro.DTOs;
         [StringLength(50, ErrorMessage = "El Correo no puede exceder los 50 caracteres")]
         public string? Correo { get; set; } = string.Empty;
 
+        [StringLength(20, ErrorMessage = "El CUIL no puede exceder los 20 caracteres")]
+        public string? Cuil { get; set; }
+
         public bool? EsActivo { get; set; }
         public decimal SaldoAFavor { get; set; } = 0m;
 

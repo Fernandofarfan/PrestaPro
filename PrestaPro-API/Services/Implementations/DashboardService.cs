@@ -25,7 +25,7 @@ namespace PrestaPro.Services.Implementations;
             _context.Cuotas.Where(c => c.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId);
 
         private IQueryable<Pago> PagosPropias() =>
-            _context.Pagos.Where(p => p.IdCuotaNavigation.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId);
+            _context.Pagos.Where(p => p.IdCuotaNavigation!.IdPrestamoNavigation.IdPrestamista == _currentUser.TenantId);
 
         public async Task<DashboardKpisDTO> GetKpisAsync(DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
         {
@@ -157,7 +157,7 @@ namespace PrestaPro.Services.Implementations;
         {
             return await PrestamosPropias()
                 .Include(p => p.IdEstadoNavigation)
-                .GroupBy(p => p.IdEstadoNavigation.Descripcion)
+                .GroupBy(p => p.IdEstadoNavigation!.Descripcion)
                 .Select(g => new GraficoDatoDTO
                 {
                     Etiqueta = g.Key,
@@ -251,14 +251,14 @@ namespace PrestaPro.Services.Implementations;
                     Type = "Prestamo",
                     Date = p.FechaOtorgamiento,
                     Amount = p.MontoOtorgado,
-                    EntityName = p.DniPrestatarioNavigation.Nombre + " " + p.DniPrestatarioNavigation.Apellido,
-                    Status = p.IdEstadoNavigation.Descripcion
+                    EntityName = p.DniPrestatarioNavigation!.Nombre + " " + p.DniPrestatarioNavigation!.Apellido,
+                    Status = p.IdEstadoNavigation!.Descripcion
                 })
                 .ToListAsync(cancellationToken);
 
             var payments = await PagosPropias()
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.DniPrestatarioNavigation)
                 .OrderByDescending(p => p.FecPago)
                 .Take(5)
@@ -267,7 +267,7 @@ namespace PrestaPro.Services.Implementations;
                     Type = "Pago",
                     Date = p.FecPago,
                     Amount = p.Monto,
-                    EntityName = p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatarioNavigation.Nombre + " " + p.IdCuotaNavigation.IdPrestamoNavigation.DniPrestatarioNavigation.Apellido,
+                    EntityName = p.IdCuotaNavigation!.IdPrestamoNavigation.DniPrestatarioNavigation!.Nombre + " " + p.IdCuotaNavigation!.IdPrestamoNavigation.DniPrestatarioNavigation!.Apellido,
                     Status = "Completado"
                 })
                 .ToListAsync(cancellationToken);
@@ -285,12 +285,12 @@ namespace PrestaPro.Services.Implementations;
                 .Include(c => c.IdPrestamoNavigation)
                     .ThenInclude(p => p.DniPrestatarioNavigation)
                 .Include(c => c.IdPrestamoNavigation.IdEstadoNavigation)
-                .Where(c => c.IdPrestamoNavigation.IdEstadoNavigation.Descripcion == "Activo"
+                .Where(c => c.IdPrestamoNavigation.IdEstadoNavigation!.Descripcion == "Activo"
                          && (c.IdEstadoNavigation.Descripcion == "Pendiente"
                           || c.IdEstadoNavigation.Descripcion == "Vencida"))
                 .GroupBy(c => new
                 {
-                    c.IdPrestamoNavigation.DniPrestatarioNavigation.Nombre,
+                    c.IdPrestamoNavigation.DniPrestatarioNavigation!.Nombre,
                     c.IdPrestamoNavigation.DniPrestatarioNavigation.Apellido
                 })
                 .Select(g => new GraficoDatoDTO

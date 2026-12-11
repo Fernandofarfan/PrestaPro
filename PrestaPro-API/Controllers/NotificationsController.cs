@@ -24,7 +24,7 @@ public class NotificationsController : ControllerBase
     [HttpGet("summary")]
     public async Task<ActionResult<NotificationSummaryDto>> GetSummary()
     {
-        var result = await _notificationService.GetNotificationSummaryAsync(_currentUser.PrestamistaId);
+        var result = await _notificationService.GetNotificationSummaryAsync(_currentUser.TenantId);
         return Ok(result);
     }
 
@@ -36,7 +36,7 @@ public class NotificationsController : ControllerBase
     {
         try
         {
-            var preview = await _notificationService.GetTemplatePreviewAsync(_currentUser.PrestamistaId, dni, tipoPlantilla, idCuota);
+            var preview = await _notificationService.GetTemplatePreviewAsync(_currentUser.TenantId, dni, tipoPlantilla, idCuota);
             return Ok(preview);
         }
         catch (System.ArgumentException ex)
@@ -51,14 +51,14 @@ public class NotificationsController : ControllerBase
         if (request.Dni <= 0)
             return BadRequest(new { message = "DNI inválido" });
 
-        var item = await _notificationService.SendNotificationAsync(_currentUser.PrestamistaId, request);
+        var item = await _notificationService.SendNotificationAsync(_currentUser.TenantId, request);
         return Ok(item);
     }
 
     [HttpPost("dispatch-automatic")]
     public async Task<IActionResult> DispatchAutomatic()
     {
-        var count = await _notificationService.DispatchAutomaticRemindersAsync();
+        var count = await _notificationService.DispatchAutomaticRemindersAsync(_currentUser.TenantId);
         return Ok(new { message = $"Se procesaron y programaron {count} recordatorios automáticos del día." });
     }
 }
