@@ -11,6 +11,10 @@ public partial class PrestaProContext : DbContext
     private readonly PrestaPro.Security.ICurrentUserService? _currentUserService;
     public int CurrentTenantId { get; set; } = 0;
 
+    // La aplicación usa DateTime local y UTC indistintamente (como en SQLite y SQL Server). Npgsql 6+ exige UTC para
+    // timestamptz y rechaza UTC en timestamp; el modo heredado mantiene la semántica de los otros motores.
+    static PrestaProContext() => AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
     public PrestaProContext(DbContextOptions<PrestaProContext> options, PrestaPro.Security.ICurrentUserService? currentUserService = null)
         : base(options)
     {
@@ -565,6 +569,15 @@ public partial class PrestaProContext : DbContext
             entity.HasIndex(e => new { e.IdEmpresa, e.FechaHora }).HasDatabaseName("IX_EntregasBoveda_IdEmpresa_Fecha");
         });
 
+
+        if (Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            // "datetime" es un tipo de SQL Server: en PostgreSQL la creación del esquema fallaba.
+            foreach (var propiedad in modelBuilder.Model.GetEntityTypes().SelectMany(t => t.GetProperties()).Where(p => p.GetColumnType() == "datetime"))
+            {
+                propiedad.SetColumnType("timestamp without time zone");
+            }
+        }
         OnModelCreatingPartial(modelBuilder);
     }
 

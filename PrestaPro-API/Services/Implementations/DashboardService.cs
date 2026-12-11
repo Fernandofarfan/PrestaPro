@@ -232,11 +232,13 @@ namespace PrestaPro.Services.Implementations;
                     ApellidoPrestatario = cl.Apellido,
                     DniPrestatario = cl.Dni,
                     FechaVencimiento = c.FecVto,
-                    Monto = c.Monto,
-                    DiasParaVencer = (c.FecVto - today).Days
+                    Monto = c.Monto
                 };
 
-            return await query.OrderBy(x => x.FechaVencimiento).ToListAsync(cancellationToken);
+            // La diferencia en días se calcula en memoria: PostgreSQL no traduce la resta de fechas a TimeSpan.
+            var cuotas = await query.OrderBy(x => x.FechaVencimiento).ToListAsync(cancellationToken);
+            cuotas.ForEach(c => c.DiasParaVencer = (c.FechaVencimiento.Date - today).Days);
+            return cuotas;
         }
 
         public async Task<List<TransactionDTO>> GetRecentTransactionsAsync(CancellationToken cancellationToken = default)

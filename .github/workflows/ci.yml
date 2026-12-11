@@ -9,6 +9,19 @@ jobs:
   backend:
     name: Backend (.NET)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -24,6 +37,8 @@ jobs:
 
       - name: Test
         run: dotnet test PrestaPro-API.Tests/PrestaPro.Tests.csproj -c Release --no-build --verbosity normal
+        env:
+          PRESTAPRO_TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=postgres
 
   frontend:
     name: Frontend (React)
