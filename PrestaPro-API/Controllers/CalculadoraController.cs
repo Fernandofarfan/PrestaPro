@@ -1,5 +1,6 @@
-﻿using Azure.Core;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Services.Implementations;
@@ -19,6 +20,8 @@ namespace PrestaPro.Controllers;
 
 
         [HttpPost("simulate")]
+        [AllowAnonymous]
+        [EnableRateLimiting("simulator")]
         public ActionResult<SimulacionPrestamoOutputDTO> SimularPrestamo(
             [FromBody] SimulacionPrestamoEntryDTO entry)
         {

@@ -6,25 +6,45 @@ namespace PrestaPro.Data
 {
     public static class DbInitializer
     {
-        public static void Initialize(PrestaProContext context)
+        public static IReadOnlyList<string> Initialize(PrestaProContext context, bool seedDemoData = true)
         {
             context.Database.EnsureCreated();
-
-            if (context.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                try { context.Database.ExecuteSqlRaw("ALTER TABLE Prestamos ADD COLUMN RowVersion BLOB;"); } catch { }
-                try { context.Database.ExecuteSqlRaw("ALTER TABLE Cuotas ADD COLUMN RowVersion BLOB;"); } catch { }
-                try { context.Database.ExecuteSqlRaw("ALTER TABLE Pagos ADD COLUMN RowVersion BLOB;"); } catch { }
-                try { context.Database.ExecuteSqlRaw("ALTER TABLE CajaMovimientos ADD COLUMN RowVersion BLOB;"); } catch { }
-                try { context.Database.ExecuteSqlRaw("ALTER TABLE Prestatarios ADD COLUMN SaldoAFavor decimal(18,2) DEFAULT 0;"); } catch { }
-                try { context.Database.ExecuteSqlRaw("ALTER TABLE Pagos ADD COLUMN SaldoAFavorGenerado decimal(18,2) DEFAULT 0;"); } catch { }
-                try { context.Database.ExecuteSqlRaw("ALTER TABLE Pagos ADD COLUMN SaldoAFavorUtilizado decimal(18,2) DEFAULT 0;"); } catch { }
-                try { context.Database.ExecuteSqlRaw("ALTER TABLE Prestamos ADD COLUMN GastosAdministrativos decimal(18,2) DEFAULT 0;"); } catch { }
-                try { context.Database.ExecuteSqlRaw("ALTER TABLE Prestamos ADD COLUMN SeguroVida decimal(18,2) DEFAULT 0;"); } catch { }
-            }
+            var cambiosEsquema = SchemaSynchronizer.SincronizarEsquema(context);
 
             SeedLookups(context);
-            SeedDemoData(context);
+            if (seedDemoData)
+            {
+                SeedDemoData(context);
+            }
+
+            return cambiosEsquema;
+        }
+
+        public static void EnsureSuperAdmin(PrestaProContext context, string? usuario, string? contrasenia, string? correo = null)
+        {
+            if (string.IsNullOrWhiteSpace(usuario) || string.IsNullOrWhiteSpace(contrasenia)) return;
+
+            var nombreUsuario = usuario.Trim();
+            var superAdmin = context.Prestamistas.FirstOrDefault(p => p.Usuario == nombreUsuario);
+            if (superAdmin == null)
+            {
+                superAdmin = new Prestamista
+                {
+                    Usuario = nombreUsuario,
+                    ContraseniaHash = PasswordHasher.Hash(contrasenia),
+                    Nombre = "Super",
+                    Apellido = "Admin",
+                    Correo = string.IsNullOrWhiteSpace(correo) ? null : correo.Trim(),
+                    EsActivo = true
+                };
+                context.Prestamistas.Add(superAdmin);
+                context.SaveChanges();
+                superAdmin.EmpresaId = superAdmin.Id;
+            }
+
+            superAdmin.Rol = "SuperAdmin";
+            superAdmin.EsActivo = true;
+            context.SaveChanges();
         }
 
         public static void SeedLookups(PrestaProContext context)
@@ -160,10 +180,11 @@ namespace PrestaPro.Data
         {
             if (!context.Garantes.Any())
             {
+                var demoId = context.Prestamistas.FirstOrDefault(p => p.Usuario == "demo")?.Id;
                 context.Garantes.AddRange(
-                    new Garante { Nombre = "Roberto", Apellido = "Sanchez", Telefono = "11111111", Domicilio = "Calle 1", Correo = "roberto@mail.com", EsActivo = true },
-                    new Garante { Nombre = "Lucia", Apellido = "Mendez", Telefono = "22222222", Domicilio = "Calle 2", Correo = "lucia@mail.com", EsActivo = true },
-                    new Garante { Nombre = "Carlos", Apellido = "Torres", Telefono = "33333333", Domicilio = "Calle 3", Correo = "carlos@mail.com", EsActivo = true }
+                    new Garante { Nombre = "Roberto", Apellido = "Sanchez", Telefono = "11111111", Domicilio = "Calle 1", Correo = "roberto@mail.com", EsActivo = true, IdPrestamista = demoId },
+                    new Garante { Nombre = "Lucia", Apellido = "Mendez", Telefono = "22222222", Domicilio = "Calle 2", Correo = "lucia@mail.com", EsActivo = true, IdPrestamista = demoId },
+                    new Garante { Nombre = "Carlos", Apellido = "Torres", Telefono = "33333333", Domicilio = "Calle 3", Correo = "carlos@mail.com", EsActivo = true, IdPrestamista = demoId }
                 );
                 context.SaveChanges();
             }

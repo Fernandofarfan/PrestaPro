@@ -177,7 +177,8 @@ namespace PrestaPro.Tests
             Assert.Equal("REC-000999", result.NumeroComprobante);
             Assert.Equal(50000, result.Monto);
             Assert.Equal("CrediYa Finanzas", result.PrestamistaNombre);
-            Assert.Equal("Lucia Gomez", result.PrestatarioNombre);
+            Assert.Equal("Lucia G.", result.PrestatarioNombre);
+            Assert.Equal("*****222", result.PrestatarioDni);
         }
     }
 }

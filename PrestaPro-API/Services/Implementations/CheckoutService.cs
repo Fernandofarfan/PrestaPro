@@ -1,7 +1,4 @@
-﻿using System;
-using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -13,11 +10,15 @@ namespace PrestaPro.Services.Implementations
 {
     public class CheckoutService : ICheckoutService
     {
-        private readonly PrestaProContext _context;
+        private static readonly string[] EstadosAprobados = { "approved", "accredited", "aprobado", "paid" };
 
-        public CheckoutService(PrestaProContext context)
+        private readonly PrestaProContext _context;
+        private readonly IPagoOnlineService _pagoOnlineService;
+
+        public CheckoutService(PrestaProContext context, IPagoOnlineService? pagoOnlineService = null)
         {
             _context = context;
+            _pagoOnlineService = pagoOnlineService ?? new PagoOnlineService(context);
         }
 
         public async Task<GeneratePaymentLinkResponseDTO> CreatePaymentPreference(GeneratePaymentLinkRequestDTO request, CancellationToken cancellationToken = default)
@@ -33,7 +34,6 @@ namespace PrestaPro.Services.Implementations
             }
 
             var prestamo = cuota.IdPrestamoNavigation;
-            var prestatario = prestamo?.DniPrestatarioNavigation;
             var montoPagar = request.Monto > 0 ? request.Monto : (cuota.SaldoPendiente ?? cuota.Monto);
 
             var externalRef = $"CUOTA-{cuota.IdCuota}-{DateTime.UtcNow.Ticks}";
@@ -61,6 +61,12 @@ namespace PrestaPro.Services.Implementations
                 return new WebhookProcessResultDTO { Success = false, Message = "Payload vacío" };
             }
 
+            if (!string.IsNullOrWhiteSpace(payload.Status) &&
+                Array.IndexOf(EstadosAprobados, payload.Status.Trim().ToLowerInvariant()) < 0)
+            {
+                return new WebhookProcessResultDTO { Success = false, Message = $"El pago informado no está aprobado (estado: {payload.Status})." };
+            }
+
             var extRef = payload.ExternalReference;
             if (string.IsNullOrWhiteSpace(extRef) || !extRef.StartsWith("CUOTA-"))
             {
@@ -73,77 +79,26 @@ namespace PrestaPro.Services.Implementations
                 return new WebhookProcessResultDTO { Success = false, Message = "No se pudo extraer el ID de cuota de la referencia" };
             }
 
-            var cuota = await _context.Cuotas
-                .Include(c => c.IdPrestamoNavigation)
-                .FirstOrDefaultAsync(c => c.IdCuota == idCuota, cancellationToken);
+            if (payload.Amount.HasValue && payload.Amount.Value <= 0)
+            {
+                return new WebhookProcessResultDTO { Success = false, Message = "El monto informado debe ser mayor que cero.", IdCuota = idCuota };
+            }
 
+            var cuota = await _context.Cuotas.AsNoTracking().FirstOrDefaultAsync(c => c.IdCuota == idCuota, cancellationToken);
             if (cuota == null)
             {
                 return new WebhookProcessResultDTO { Success = false, Message = $"Cuota #{idCuota} no encontrada" };
             }
 
-            if (cuota.IdEstado == 2) // Ya saldada
-            {
-                return new WebhookProcessResultDTO { Success = true, Message = "La cuota ya había sido saldada previamente", IdCuota = idCuota };
-            }
-
-            var prestamo = cuota.IdPrestamoNavigation;
             var montoPagar = payload.Amount ?? cuota.SaldoPendiente ?? cuota.Monto;
-
-            // Register Payment
-            var pago = new Pago
-            {
-                IdCuota = cuota.IdCuota,
-                Monto = montoPagar,
-                FecPago = DateTime.Now,
-                Descuento = 0,
-                Recargo = 0,
-                Cotizacion = 1,
-                IdMedioPago = 2, // 2: Transferencia / Cobro Digital
-                Estado = "Aprobado"
-            };
-
-            _context.Pagos.Add(pago);
-
-            // Update Cuota
-            cuota.SaldoPendiente = 0;
-            cuota.IdEstado = 2; // Saldada
-
-            // Update Prestamo
-            if (prestamo != null)
-            {
-                prestamo.SaldoRestante = Math.Max(0, prestamo.SaldoRestante - montoPagar);
-                var pendientes = await _context.Cuotas.AnyAsync(c => c.IdPrestamo == prestamo.IdPrestamo && c.IdCuota != cuota.IdCuota && c.IdEstado != 2, cancellationToken);
-                if (!pendientes)
-                {
-                    prestamo.IdEstado = 2; // Finalizado
-                }
-
-                // Register Cash Movement
-                var movCaja = new CajaMovimiento
-                {
-                    IdPrestamista = prestamo.IdPrestamista,
-                    Fecha = DateTime.Now,
-                    Tipo = "Ingreso",
-                    Concepto = $"Cobro Digital Cuota #{cuota.NroCuota} (Préstamo #{prestamo.IdPrestamo})",
-                    Monto = montoPagar,
-                    MedioPago = "Transferencia / Pasarela Digital",
-                    IdPrestamo = prestamo.IdPrestamo,
-                    Observaciones = $"Pago automático por Webhook - Ref: {extRef}",
-                    FechaCreacion = DateTime.Now
-                };
-
-                _context.CajaMovimientos.Add(movCaja);
-            }
-
-            await _context.SaveChangesAsync(cancellationToken);
+            var resultado = await _pagoOnlineService.ProcesarPagoOnlineAsync(idCuota, montoPagar, "Transferencia / Pasarela Digital", extRef);
 
             return new WebhookProcessResultDTO
             {
-                Success = true,
-                Message = "Pago procesado y conciliado con éxito",
-                IdPago = pago.IdPago,
-                IdCuota = cuota.IdCuota
+                Success = resultado.Exitoso,
+                Message = resultado.Mensaje,
+                IdPago = resultado.IdPago,
+                IdCuota = idCuota
             };
         }
     }

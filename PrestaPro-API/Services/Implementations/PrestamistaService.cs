@@ -101,7 +101,7 @@ namespace PrestaPro.Services.Implementations
                 prestamista.EmpresaId
             );
 
-            var refreshToken = _jwtTokenGenerator.GenerateRefreshToken(prestamista.Id);
+            var (refreshToken, refreshTokenPlano) = _jwtTokenGenerator.GenerateRefreshToken(prestamista.Id);
 
             _context.RefreshTokens.Add(refreshToken);
             await _context.SaveChangesAsync(cancellationToken);
@@ -111,29 +111,51 @@ namespace PrestaPro.Services.Implementations
             return new AuthResponseDTO
             {
                 Token = token,
-                RefreshToken = refreshToken.Token,
+                RefreshToken = refreshTokenPlano,
                 Prestamista = responseDto
             };
+        }
+
+        private Task<RefreshToken?> BuscarRefreshTokenAsync(string tokenPlano, CancellationToken cancellationToken)
+        {
+            var valor = tokenPlano.Trim();
+            var hash = PasswordHasher.HashToken(valor);
+
+            // Los tokens emitidos antes del hasheo se guardaban en texto plano: se aceptan hasta su vencimiento
+            // y se reemplazan por uno hasheado en la siguiente rotación.
+            return _context.RefreshTokens
+                .Include(r => r.PrestamistaNavigation)
+                .FirstOrDefaultAsync(r => r.Token == hash || r.Token == valor, cancellationToken);
         }
 
         public async Task<AuthResponseDTO?> RefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(refreshToken)) return null;
 
-            var existingToken = await _context.RefreshTokens
-                .Include(r => r.PrestamistaNavigation)
-                .FirstOrDefaultAsync(r => r.Token == refreshToken.Trim(), cancellationToken);
+            var existingToken = await BuscarRefreshTokenAsync(refreshToken, cancellationToken);
+            if (existingToken == null || existingToken.PrestamistaNavigation == null) return null;
 
-            if (existingToken == null || !existingToken.IsActive || existingToken.PrestamistaNavigation == null)
+            if (existingToken.IsRevoked && existingToken.ReplacedByToken != null)
             {
+                // Reutilización de un token ya rotado: indica robo de sesión, se revocan todas las sesiones del usuario.
+                var sesionesActivas = await _context.RefreshTokens
+                    .Where(r => r.PrestamistaId == existingToken.PrestamistaId && r.RevokedAt == null)
+                    .ToListAsync(cancellationToken);
+                foreach (var sesion in sesionesActivas)
+                {
+                    sesion.RevokedAt = DateTime.UtcNow;
+                }
+                await _context.SaveChangesAsync(cancellationToken);
                 return null;
             }
+
+            if (!existingToken.IsActive) return null;
 
             var prestamista = existingToken.PrestamistaNavigation;
             if (!prestamista.EsActivo) return null;
 
             // Revocar el token actual y generar uno nuevo (Token Rotation)
-            var newRefreshToken = _jwtTokenGenerator.GenerateRefreshToken(prestamista.Id);
+            var (newRefreshToken, newRefreshTokenPlano) = _jwtTokenGenerator.GenerateRefreshToken(prestamista.Id);
             existingToken.RevokedAt = DateTime.UtcNow;
             existingToken.ReplacedByToken = newRefreshToken.Token;
 
@@ -151,19 +173,17 @@ namespace PrestaPro.Services.Implementations
             return new AuthResponseDTO
             {
                 Token = newJwtToken,
-                RefreshToken = newRefreshToken.Token,
+                RefreshToken = newRefreshTokenPlano,
                 Prestamista = MapToResponse(prestamista)
             };
         }
 
-        public async Task<bool> RevokeTokenAsync(string token, CancellationToken cancellationToken = default)
+        public async Task<bool> RevokeTokenAsync(string token, int prestamistaId, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(token)) return false;
 
-            var existingToken = await _context.RefreshTokens
-                .FirstOrDefaultAsync(r => r.Token == token.Trim(), cancellationToken);
-
-            if (existingToken == null || !existingToken.IsActive) return false;
+            var existingToken = await BuscarRefreshTokenAsync(token, cancellationToken);
+            if (existingToken == null || existingToken.PrestamistaId != prestamistaId || !existingToken.IsActive) return false;
 
             existingToken.RevokedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
@@ -201,11 +221,11 @@ namespace PrestaPro.Services.Implementations
 
             var existeEmail = await _context.Prestamistas.AnyAsync(p => p.Correo == dto.Correo, cancellationToken);
             if (existeEmail)
-                throw new Exception("El correo ya está registrado.");
+                throw new ArgumentException("El correo ya está registrado.");
 
             var existeUsuario = await _context.Prestamistas.AnyAsync(p => p.Usuario == dto.Usuario, cancellationToken);
             if (existeUsuario)
-                throw new Exception("El nombre de usuario ya está registrado.");
+                throw new ArgumentException("El nombre de usuario ya está registrado.");
 
             var prestamista = _mapper.Map<Prestamista>(dto);
             prestamista.ContraseniaHash = PasswordHasher.Hash(dto.Contrasenia);
@@ -403,25 +423,44 @@ namespace PrestaPro.Services.Implementations
             }).ToList();
         }
 
-        public async Task<MiembroEquipoDTO> CrearMiembroEquipoAsync(int empresaId, CrearMiembroEquipoRequestDTO dto, CancellationToken cancellationToken = default)
+        private static readonly string[] RolesEquipo = { "Admin", "Supervisor", "Cajero", "Cobrador" };
+
+        private static string NormalizarRolEquipo(string? rol)
+        {
+            var encontrado = RolesEquipo.FirstOrDefault(r => r.Equals(rol?.Trim(), StringComparison.OrdinalIgnoreCase));
+            return encontrado ?? throw new ArgumentException("Rol inválido. Los roles permitidos son: Admin, Supervisor, Cajero y Cobrador.");
+        }
+
+        private static bool EsRolAdministrativo(string? rol) =>
+            string.Equals(rol, "Admin", StringComparison.OrdinalIgnoreCase) || string.Equals(rol, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+
+        public async Task<MiembroEquipoDTO> CrearMiembroEquipoAsync(int empresaId, string rolCreador, CrearMiembroEquipoRequestDTO dto, CancellationToken cancellationToken = default)
         {
             if (dto == null) throw new ArgumentNullException(nameof(dto));
+            if (empresaId <= 0) throw new ArgumentException("No se pudo determinar la empresa del usuario.");
 
-            var existeUsuario = await _context.Prestamistas.AnyAsync(p => p.Usuario == dto.Usuario, cancellationToken);
+            var rol = NormalizarRolEquipo(dto.Rol);
+            if (rol == "Admin" && !EsRolAdministrativo(rolCreador))
+                throw new UnauthorizedAccessException("Sólo un Administrador puede crear otros usuarios Administradores.");
+
+            var usuario = dto.Usuario.Trim();
+            var correo = dto.Correo.Trim();
+
+            var existeUsuario = await _context.Prestamistas.AnyAsync(p => p.Usuario == usuario, cancellationToken);
             if (existeUsuario) throw new ArgumentException("El nombre de usuario ya está en uso.");
 
-            var existeEmail = await _context.Prestamistas.AnyAsync(p => p.Correo == dto.Correo, cancellationToken);
+            var existeEmail = await _context.Prestamistas.AnyAsync(p => p.Correo == correo, cancellationToken);
             if (existeEmail) throw new ArgumentException("El correo ya está registrado.");
 
             var nuevoUsuario = new Prestamista
             {
                 Nombre = dto.Nombre.Trim(),
                 Apellido = dto.Apellido.Trim(),
-                Usuario = dto.Usuario.Trim(),
-                Correo = dto.Correo.Trim(),
+                Usuario = usuario,
+                Correo = correo,
                 ContraseniaHash = PasswordHasher.Hash(dto.Contrasenia),
-                Rol = dto.Rol.Trim(),
-                Sucursal = dto.Sucursal?.Trim() ?? "Casa Central",
+                Rol = rol,
+                Sucursal = string.IsNullOrWhiteSpace(dto.Sucursal) ? "Casa Central" : dto.Sucursal.Trim(),
                 EmpresaId = empresaId,
                 EsActivo = true,
                 TasaMoraDiaria = 1.0m,
@@ -444,15 +483,29 @@ namespace PrestaPro.Services.Implementations
             };
         }
 
-        public async Task<bool> ToggleEstadoMiembroEquipoAsync(int idMiembro, int empresaId, CancellationToken cancellationToken = default)
+        public async Task<bool> ToggleEstadoMiembroEquipoAsync(int idMiembro, int empresaId, string rolSolicitante, CancellationToken cancellationToken = default)
         {
             var miembro = await _context.Prestamistas
                 .FirstOrDefaultAsync(p => p.Id == idMiembro && (p.EmpresaId == empresaId || p.Id == empresaId), cancellationToken);
 
             if (miembro == null) throw new ArgumentException("Miembro de equipo no encontrado.");
             if (miembro.Id == empresaId) throw new InvalidOperationException("No se puede desactivar la cuenta principal de la empresa.");
+            if (EsRolAdministrativo(miembro.Rol) && !EsRolAdministrativo(rolSolicitante))
+                throw new UnauthorizedAccessException("Sólo un Administrador puede modificar el estado de otro Administrador.");
 
             miembro.EsActivo = !miembro.EsActivo;
+
+            if (!miembro.EsActivo)
+            {
+                var sesionesActivas = await _context.RefreshTokens
+                    .Where(r => r.PrestamistaId == miembro.Id && r.RevokedAt == null)
+                    .ToListAsync(cancellationToken);
+                foreach (var sesion in sesionesActivas)
+                {
+                    sesion.RevokedAt = DateTime.UtcNow;
+                }
+            }
+
             await _context.SaveChangesAsync(cancellationToken);
             return true;
         }

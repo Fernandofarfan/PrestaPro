@@ -30,6 +30,7 @@ public class PrestamistaController : ControllerBase
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("public")]
     [HttpPost("register")]
     public async Task<ActionResult> Registrar([FromBody] PrestamistaRegisterDto dto, CancellationToken cancellationToken = default)
     {
@@ -38,9 +39,9 @@ public class PrestamistaController : ControllerBase
             var id = await _service.RegistrarPrestamistaAsync(dto, cancellationToken);
             return CreatedAtAction(nameof(ObtenerActual), new { id }, null);
         }
-        catch (Exception ex)
+        catch (ArgumentException ex)
         {
-            return StatusCode(500, new { message = ex.Message });
+            return BadRequest(new { message = ex.Message });
         }
     }
 
@@ -48,25 +49,15 @@ public class PrestamistaController : ControllerBase
     [HttpGet("me")]
     public async Task<ActionResult<PrestamistaResponseDTO>> ObtenerActual(CancellationToken cancellationToken = default)
     {
-        try
-        {
-            var prestamistaIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-            if (prestamistaIdClaim == null)
-                return Unauthorized(new { message = "Token inválido o expirado." });
+        var prestamistaIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+        if (prestamistaIdClaim == null || !int.TryParse(prestamistaIdClaim.Value, out var prestamistaId))
+            return Unauthorized(new { message = "Token inválido o expirado." });
 
-            int prestamistaId = int.Parse(prestamistaIdClaim.Value);
+        var prestamista = await _service.ObtenerPrestamistaPorIdAsync(prestamistaId, cancellationToken);
+        if (prestamista == null)
+            return NotFound(new { message = "Prestamista no encontrado." });
 
-            var prestamista = await _service.ObtenerPrestamistaPorIdAsync(prestamistaId, cancellationToken);
-            if (prestamista == null)
-                return NotFound(new { message = "Prestamista no encontrado." });
-
-            var response = MapToResponse(prestamista);
-            return Ok(response);
-        }
-        catch (Exception)
-        {
-            return StatusCode(500, new { message = "Ocurrió un error interno al obtener el prestamista." });
-        }
+        return Ok(MapToResponse(prestamista));
     }
 
     [AllowAnonymous]
@@ -82,9 +73,10 @@ public class PrestamistaController : ControllerBase
 
             return Ok(authResult);
         }
-        catch (Exception)
+        catch (InvalidOperationException ex)
         {
-            return StatusCode(500, new { message = "Ocurrió un error interno durante el inicio de sesión." });
+            // Cuenta bloqueada temporalmente por exceso de intentos fallidos
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = ex.Message });
         }
     }
 
@@ -92,59 +84,39 @@ public class PrestamistaController : ControllerBase
     [HttpPost("refresh-token")]
     public async Task<ActionResult<AuthResponseDTO>> RefreshToken([FromBody] RefreshTokenRequestDTO dto, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            var result = await _service.RefreshTokenAsync(dto.RefreshToken, cancellationToken);
-            if (result == null)
-                return Unauthorized(new { message = "Refresh token inválido, expirado o revocado." });
+        var result = await _service.RefreshTokenAsync(dto.RefreshToken, cancellationToken);
+        if (result == null)
+            return Unauthorized(new { message = "Refresh token inválido, expirado o revocado." });
 
-            return Ok(result);
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { message = ex.Message });
-        }
+        return Ok(result);
     }
 
     [Authorize]
     [HttpPost("revoke-token")]
     public async Task<ActionResult> RevokeToken([FromBody] RevokeTokenRequestDTO dto, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            var result = await _service.RevokeTokenAsync(dto.Token, cancellationToken);
-            if (result) return Ok(new { message = "Sesión revocada exitosamente." });
-            return BadRequest(new { message = "No se pudo revocar el token indicado." });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { message = ex.Message });
-        }
+        var result = await _service.RevokeTokenAsync(dto.Token, _currentUser.PrestamistaId, cancellationToken);
+        if (result) return Ok(new { message = "Sesión revocada exitosamente." });
+        return BadRequest(new { message = "No se pudo revocar el token indicado." });
     }
 
     [Authorize]
     [HttpPut("me")]
     public async Task<ActionResult> ActualizarPerfil([FromBody] PrestamistaUpdateDTO dto, CancellationToken cancellationToken = default)
     {
+        var prestamistaIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+        if (prestamistaIdClaim == null || !int.TryParse(prestamistaIdClaim.Value, out var id))
+            return Unauthorized(new { message = "Token inválido o expirado." });
+
         try
         {
-            var prestamistaIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-            if (prestamistaIdClaim == null)
-                return Unauthorized(new { message = "Token inválido o expirado." });
-
-            int id = int.Parse(prestamistaIdClaim.Value);
-            
             var resultado = await _service.UpdatePerfilAsync(id, dto, cancellationToken);
             if (resultado) return Ok(new { message = "Perfil actualizado correctamente." });
             return BadRequest(new { message = "No se pudo actualizar el perfil." });
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { message = ex.Message });
         }
     }
 
@@ -152,38 +124,32 @@ public class PrestamistaController : ControllerBase
     [HttpGet("team")]
     public async Task<ActionResult<List<MiembroEquipoDTO>>> ObtenerEquipo(CancellationToken cancellationToken = default)
     {
-        try
-        {
-            var empresaId = _currentUser.EmpresaId;
-            var equipo = await _service.ObtenerEquipoAsync(empresaId, cancellationToken);
-            return Ok(equipo);
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { message = ex.Message });
-        }
+        if (!_currentUser.IsAdmin && !_currentUser.IsSupervisor)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Sólo administradores y supervisores pueden ver el equipo." });
+
+        var equipo = await _service.ObtenerEquipoAsync(_currentUser.EmpresaId, cancellationToken);
+        return Ok(equipo);
     }
 
     [Authorize]
     [HttpPost("team")]
     public async Task<ActionResult<MiembroEquipoDTO>> CrearMiembroEquipo([FromBody] CrearMiembroEquipoRequestDTO dto, CancellationToken cancellationToken = default)
     {
+        if (!_currentUser.IsAdmin && !_currentUser.IsSupervisor)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Sólo administradores y supervisores pueden crear usuarios." });
+
         try
         {
-            if (!_currentUser.IsAdmin && !_currentUser.IsSupervisor)
-                return Forbid();
-
-            var empresaId = _currentUser.EmpresaId;
-            var miembro = await _service.CrearMiembroEquipoAsync(empresaId, dto, cancellationToken);
+            var miembro = await _service.CrearMiembroEquipoAsync(_currentUser.EmpresaId, _currentUser.Rol, dto, cancellationToken);
             return Ok(miembro);
         }
         catch (ArgumentException ex)
         {
             return BadRequest(new { message = ex.Message });
         }
-        catch (Exception ex)
+        catch (UnauthorizedAccessException ex)
         {
-            return StatusCode(500, new { message = ex.Message });
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
         }
     }
 
@@ -191,22 +157,26 @@ public class PrestamistaController : ControllerBase
     [HttpPatch("team/{id:int}/toggle-status")]
     public async Task<ActionResult> ToggleEstadoMiembro(int id, CancellationToken cancellationToken = default)
     {
+        if (!_currentUser.IsAdmin && !_currentUser.IsSupervisor)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Sólo administradores y supervisores pueden modificar usuarios." });
+
         try
         {
-            if (!_currentUser.IsAdmin && !_currentUser.IsSupervisor)
-                return Forbid();
-
-            var empresaId = _currentUser.EmpresaId;
-            var ok = await _service.ToggleEstadoMiembroEquipoAsync(id, empresaId, cancellationToken);
+            await _service.ToggleEstadoMiembroEquipoAsync(id, _currentUser.EmpresaId, _currentUser.Rol, cancellationToken);
             return Ok(new { message = "Estado actualizado correctamente." });
         }
-        catch (Exception ex)
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             return BadRequest(new { message = ex.Message });
         }
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("public")]
     [HttpPost("recuperar-password")]
     public async Task<ActionResult> RecuperarPassword([FromBody] RecuperarPasswordRequestDTO dto, CancellationToken cancellationToken = default)
     {
@@ -215,13 +185,14 @@ public class PrestamistaController : ControllerBase
             await _service.GenerarTokenRecuperacionAsync(dto.CorreoOUsuario, cancellationToken);
             return Ok(new { message = "Si la cuenta existe, se han enviado las instrucciones de recuperación al correo registrado." });
         }
-        catch (Exception ex)
+        catch (ArgumentException ex)
         {
             return BadRequest(new { message = ex.Message });
         }
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("public")]
     [HttpPost("reset-password")]
     public async Task<ActionResult> ResetPassword([FromBody] ResetPasswordRequestDTO dto, CancellationToken cancellationToken = default)
     {
@@ -232,7 +203,7 @@ public class PrestamistaController : ControllerBase
                 return Ok(new { message = "Contraseña restablecida exitosamente. Ya puedes iniciar sesión." });
             return BadRequest(new { message = "No se pudo restablecer la contraseña." });
         }
-        catch (Exception ex)
+        catch (ArgumentException ex)
         {
             return BadRequest(new { message = ex.Message });
         }

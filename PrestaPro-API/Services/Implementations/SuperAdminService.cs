@@ -28,11 +28,10 @@ public class SuperAdminService : ISuperAdminService
         var activas = tenants.Count(t => t.EsActivo && t.EstadoSuscripcion == "Activo");
         var suspendidas = tenants.Count(t => !t.EsActivo || t.EstadoSuscripcion == "Suspendido");
 
-        var volumenColocado = await _context.Prestamos
-            .Where(p => p.IdEstado != 3) // No eliminados
-            .SumAsync(p => p.MontoOtorgado, cancellationToken);
+        var volumenColocado = tenants.Sum(t => t.CapitalColocadoHistorico);
 
         var totalCreditos = await _context.Prestamos
+            .IgnoreQueryFilters()
             .Where(p => p.IdEstado != 3)
             .CountAsync(cancellationToken);
 
@@ -64,16 +63,18 @@ public class SuperAdminService : ISuperAdminService
     public async Task<List<TenantSummaryDTO>> GetAllTenantsAsync(CancellationToken cancellationToken = default)
     {
         var adminEmpresas = await _context.Prestamistas
-            .Where(p => p.EmpresaId == p.Id || p.EmpresaId == null || p.Rol == "Admin")
+            .Where(p => (p.EmpresaId == null || p.EmpresaId == p.Id) && p.Rol != "SuperAdmin")
             .ToListAsync(cancellationToken);
 
         var empresasIds = adminEmpresas.Select(e => e.EmpresaId ?? e.Id).Distinct().ToList();
 
         var prestamos = await _context.Prestamos
+            .IgnoreQueryFilters()
             .Where(p => empresasIds.Contains(p.IdPrestamista) && p.IdEstado != 3)
             .ToListAsync(cancellationToken);
 
         var prestatarios = await _context.Prestatarios
+            .IgnoreQueryFilters()
             .Where(p => empresasIds.Contains(p.IdPrestamista))
             .ToListAsync(cancellationToken);
 
@@ -125,7 +126,7 @@ public class SuperAdminService : ISuperAdminService
         if (dto == null || dto.IdEmpresa <= 0) throw new ArgumentException("Empresa inválida.");
 
         var admin = await _context.Prestamistas
-            .FirstOrDefaultAsync(p => p.Id == dto.IdEmpresa || (p.EmpresaId == dto.IdEmpresa && p.Rol == "Admin"), cancellationToken);
+            .FirstOrDefaultAsync(p => p.Id == dto.IdEmpresa, cancellationToken);
 
         if (admin == null) throw new ArgumentException("Empresa no encontrada.");
 
@@ -153,7 +154,7 @@ public class SuperAdminService : ISuperAdminService
         if (idEmpresa <= 0) throw new ArgumentException("Empresa inválida.");
 
         var admin = await _context.Prestamistas
-            .FirstOrDefaultAsync(p => p.Id == idEmpresa || (p.EmpresaId == idEmpresa && p.Rol == "Admin"), cancellationToken);
+            .FirstOrDefaultAsync(p => p.Id == idEmpresa, cancellationToken);
 
         if (admin == null) throw new ArgumentException("Empresa no encontrada.");
 
@@ -179,7 +180,7 @@ public class SuperAdminService : ISuperAdminService
         if (idEmpresa <= 0) throw new ArgumentException("Empresa inválida.");
 
         var admin = await _context.Prestamistas
-            .FirstOrDefaultAsync(p => p.Id == idEmpresa || (p.EmpresaId == idEmpresa && p.Rol == "Admin"), cancellationToken);
+            .FirstOrDefaultAsync(p => p.Id == idEmpresa, cancellationToken);
 
         if (admin == null) throw new ArgumentException("Empresa no encontrada.");
 
@@ -187,8 +188,20 @@ public class SuperAdminService : ISuperAdminService
         if (dto.Cuit != null) admin.Cuit = dto.Cuit.Trim();
         if (dto.Direccion != null) admin.Direccion = dto.Direccion.Trim();
         if (dto.Telefono != null) admin.Telefono = dto.Telefono.Trim();
-        if (dto.LogoUrl != null) admin.LogoUrl = dto.LogoUrl;
-        if (dto.ColorPrimario != null) admin.ColorPrimario = dto.ColorPrimario;
+        if (dto.LogoUrl != null)
+        {
+            var logo = dto.LogoUrl.Trim();
+            if (logo.Length > 0 && !logo.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !logo.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !logo.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("El logo debe ser una URL http(s) o una imagen embebida (data:image).");
+            admin.LogoUrl = logo.Length == 0 ? null : logo;
+        }
+        if (dto.ColorPrimario != null)
+        {
+            var color = dto.ColorPrimario.Trim();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(color, "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"))
+                throw new ArgumentException("El color primario debe tener formato hexadecimal (por ejemplo #10b981).");
+            admin.ColorPrimario = color;
+        }
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;

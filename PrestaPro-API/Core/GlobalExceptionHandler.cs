@@ -20,13 +20,22 @@ public class GlobalExceptionHandler : IExceptionHandler
         var (statusCode, title) = exception switch
         {
             ArgumentException => (StatusCodes.Status400BadRequest, "Solicitud inválida"),
+            KeyNotFoundException or FileNotFoundException => (StatusCodes.Status404NotFound, "Recurso no encontrado"),
             UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Acceso denegado"),
             InvalidOperationException => (StatusCodes.Status409Conflict, "Conflicto"),
             _ => (StatusCodes.Status500InternalServerError, "Error interno del servidor")
         };
 
-        _logger.LogError(exception, "Error no controlado procesando {Method} {Path}",
-            httpContext.Request.Method, httpContext.Request.Path);
+        if (statusCode == StatusCodes.Status500InternalServerError)
+        {
+            _logger.LogError(exception, "Error no controlado procesando {Method} {Path}",
+                httpContext.Request.Method, httpContext.Request.Path);
+        }
+        else
+        {
+            _logger.LogWarning("Solicitud rechazada ({StatusCode}) en {Method} {Path}: {Message}",
+                statusCode, httpContext.Request.Method, httpContext.Request.Path, exception.Message);
+        }
 
         var problem = new ProblemDetails
         {
@@ -37,6 +46,7 @@ public class GlobalExceptionHandler : IExceptionHandler
                 : exception.Message,
             Instance = httpContext.Request.Path
         };
+        problem.Extensions["message"] = problem.Detail;
 
         httpContext.Response.StatusCode = statusCode;
         httpContext.Response.ContentType = "application/problem+json";

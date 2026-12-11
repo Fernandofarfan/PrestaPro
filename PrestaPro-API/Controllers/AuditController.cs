@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PrestaPro.Models;
+using PrestaPro.Security;
 
 namespace PrestaPro.Controllers;
 
@@ -11,10 +12,12 @@ namespace PrestaPro.Controllers;
 public class AuditController : ControllerBase
 {
     private readonly PrestaProContext _context;
+    private readonly ICurrentUserService _currentUser;
 
-    public AuditController(PrestaProContext context)
+    public AuditController(PrestaProContext context, ICurrentUserService currentUser)
     {
         _context = context;
+        _currentUser = currentUser;
     }
 
     [HttpGet]
@@ -26,7 +29,17 @@ public class AuditController : ControllerBase
         var pagina = Math.Max(page ?? 1, 1);
         var tamano = Math.Clamp(pageSize ?? 50, 1, 200);
 
+        if (!_currentUser.IsAdmin && !_currentUser.IsSupervisor)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Sólo administradores y supervisores pueden consultar la auditoría." });
+
+        var tenantId = _currentUser.TenantId;
+        var usuariosEmpresa = await _context.Prestamistas
+            .Where(p => p.Id == tenantId || p.EmpresaId == tenantId)
+            .Select(p => p.Id.ToString())
+            .ToListAsync(cancellationToken);
+
         var query = _context.AuditLogs
+            .Where(a => usuariosEmpresa.Contains(a.UserId))
             .OrderByDescending(a => a.Timestamp)
             .AsQueryable();
 

@@ -111,7 +111,7 @@ public class SuperAdminController : ControllerBase
     [HttpPut("tenants/{id:int}/branding")]
     public async Task<IActionResult> UpdateBranding(int id, [FromBody] UpdateTenantBrandingDTO dto, CancellationToken cancellationToken)
     {
-        if (!IsAuthorizedSuperAdmin() && id != _currentUser.TenantId)
+        if (!IsAuthorizedSuperAdmin() && (id != _currentUser.TenantId || !_currentUser.IsAdmin))
             return Forbid();
 
         try

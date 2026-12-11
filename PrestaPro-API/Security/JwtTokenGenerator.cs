@@ -61,18 +61,22 @@ public class JwtTokenGenerator
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    public RefreshToken GenerateRefreshToken(int prestamistaId)
+    /// <summary>
+    /// Genera un refresh token aleatorio. En la base sólo se persiste su hash SHA-256; el valor plano
+    /// se entrega una única vez al cliente.
+    /// </summary>
+    public (RefreshToken Entidad, string TokenPlano) GenerateRefreshToken(int prestamistaId)
     {
-        var randomBytes = new byte[64];
-        using var rng = RandomNumberGenerator.Create();
-        rng.GetBytes(randomBytes);
+        var tokenPlano = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
 
-        return new RefreshToken
+        var entidad = new RefreshToken
         {
             PrestamistaId = prestamistaId,
-            Token = Convert.ToBase64String(randomBytes),
+            Token = PasswordHasher.HashToken(tokenPlano),
             ExpiresAt = DateTime.UtcNow.AddDays(7),
             CreatedAt = DateTime.UtcNow
         };
+
+        return (entidad, tokenPlano);
     }
 }

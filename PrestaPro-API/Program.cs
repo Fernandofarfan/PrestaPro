@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using PrestaPro.Core;
@@ -19,6 +18,8 @@ using PrestaPro.Services.Interfaces.Clients;
 
 var builder = WebApplication.CreateBuilder(args);
 
+const string DevOnlyJwtKey = "PrestaPro-Dev-Only-Key-Change-Me-In-Production-123456";
+
 var jwtSection = builder.Configuration.GetSection("Jwt");
 if (!jwtSection.Exists())
     throw new InvalidOperationException("La sección Jwt no está configurada en appsettings.json");
@@ -27,16 +28,16 @@ var jwtKey = Environment.GetEnvironmentVariable("JWT_KEY") ?? jwtSection["Key"];
 var jwtIssuer = jwtSection["Issuer"];
 var jwtAudience = jwtSection["Audience"];
 
-if (string.IsNullOrWhiteSpace(jwtKey))
+if (builder.Environment.IsDevelopment())
 {
-    if (builder.Environment.IsDevelopment())
-    {
-        jwtKey = "PrestaPro-Dev-Only-Key-Change-Me-In-Production-123456";
-    }
-    else
-    {
-        throw new InvalidOperationException("La clave JWT (JWT_KEY) no está configurada.");
-    }
+    if (string.IsNullOrWhiteSpace(jwtKey))
+        jwtKey = DevOnlyJwtKey;
+}
+else if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey == DevOnlyJwtKey || Encoding.UTF8.GetByteCount(jwtKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Configure la variable de entorno JWT_KEY con una clave secreta propia de al menos 32 caracteres. " +
+        "La clave de desarrollo incluida en appsettings.json no puede utilizarse fuera del entorno Development.");
 }
 
 if (string.IsNullOrWhiteSpace(jwtIssuer) ||
@@ -45,7 +46,18 @@ if (string.IsNullOrWhiteSpace(jwtIssuer) ||
     throw new InvalidOperationException("La configuración JWT es inválida o incompleta.");
 }
 
+builder.Configuration["Jwt:Key"] = jwtKey;
 var keyBytes = Encoding.UTF8.GetBytes(jwtKey);
+
+var demoMode = bool.TryParse(Environment.GetEnvironmentVariable("DEMO_MODE") ?? builder.Configuration["DemoMode"], out var demoModeFlag)
+    ? demoModeFlag
+    : builder.Environment.IsDevelopment();
+
+builder.Services.AddSingleton(new PlatformSettings
+{
+    DemoMode = demoMode,
+    PaymentsWebhookSecret = Environment.GetEnvironmentVariable("PAYMENTS_WEBHOOK_SECRET") ?? builder.Configuration["Payments:WebhookSecret"]
+});
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -71,33 +83,35 @@ builder.Services.AddAuthorization(options =>
         .Build();
 });
 
+static string ClientPartitionKey(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+static FixedWindowRateLimiterOptions FixedWindow(int permitLimit) => new()
+{
+    PermitLimit = permitLimit,
+    Window = TimeSpan.FromMinutes(1),
+    QueueLimit = 0
+};
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-
-    options.AddFixedWindowLimiter("login", opts =>
+    options.OnRejected = async (rejectedContext, cancellationToken) =>
     {
-        opts.PermitLimit = 10;
-        opts.Window = TimeSpan.FromMinutes(1);
-        opts.QueueLimit = 0;
-    });
+        rejectedContext.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        await rejectedContext.HttpContext.Response.WriteAsync(
+            "{\"message\":\"Demasiadas solicitudes. Espere un minuto e intente nuevamente.\"}", cancellationToken);
+    };
+
+    options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(ClientPartitionKey(context), _ => FixedWindow(10)));
+    options.AddPolicy("public", context => RateLimitPartition.GetFixedWindowLimiter(ClientPartitionKey(context), _ => FixedWindow(20)));
+    options.AddPolicy("simulator", context => RateLimitPartition.GetFixedWindowLimiter(ClientPartitionKey(context), _ => FixedWindow(120)));
 
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 300,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0
-            }));
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartitionKey(context), _ => FixedWindow(300)));
 });
 
 builder.Services.AddHealthChecks()
-    .AddAsyncCheck("Database", async () =>
-    {
-        return Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy("Database is responsive");
-    });
+    .AddCheck<DatabaseHealthCheck>("Database");
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<AuditInterceptor>();
@@ -106,24 +120,14 @@ var redisConn = Environment.GetEnvironmentVariable("REDIS_URL")
                 ?? Environment.GetEnvironmentVariable("REDIS_CONNECTION") 
                 ?? builder.Configuration.GetConnectionString("Redis");
 
+builder.Services.AddMemoryCache();
 if (!string.IsNullOrWhiteSpace(redisConn))
 {
-    try
+    builder.Services.AddStackExchangeRedisCache(options =>
     {
-        builder.Services.AddStackExchangeRedisCache(options =>
-        {
-            options.Configuration = redisConn;
-            options.InstanceName = "PrestaPro_";
-        });
-    }
-    catch
-    {
-        builder.Services.AddMemoryCache();
-    }
-}
-else
-{
-    builder.Services.AddMemoryCache();
+        options.Configuration = redisConn;
+        options.InstanceName = "PrestaPro_";
+    });
 }
 
 builder.Services.AddCors(options =>
@@ -152,6 +156,22 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
         options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+    })
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var problem = new Microsoft.AspNetCore.Mvc.ValidationProblemDetails(context.ModelState)
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Datos inválidos"
+            };
+            problem.Extensions["message"] = context.ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Formato de datos inválido." : e.ErrorMessage)
+                .FirstOrDefault() ?? "Datos inválidos.";
+            return new Microsoft.AspNetCore.Mvc.BadRequestObjectResult(problem);
+        };
     });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddProblemDetails();
@@ -289,16 +309,16 @@ app.Use(async (context, next) =>
 
 app.UseCors("AllowFrontend");
 app.UseExceptionHandler();
-app.UseMiddleware<IdempotencyMiddleware>();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<IdempotencyMiddleware>();
 app.MapControllers();
 app.MapHealthChecks("/health").AllowAnonymous();
 
-app.MapGet("/api/system/status", (PrestaProContext db, IWebHostEnvironment env) =>
+app.MapGet("/api/system/status", async (PrestaProContext db, IWebHostEnvironment env, CancellationToken cancellationToken) =>
 {
-    var canConnect = db.Database.CanConnect();
+    var canConnect = await db.Database.CanConnectAsync(cancellationToken);
     var provider = db.Database.ProviderName ?? "Unknown";
     var memoryMb = Math.Round(GC.GetTotalMemory(false) / (1024.0 * 1024.0), 2);
 
@@ -323,15 +343,25 @@ app.MapGet("/api/system/status", (PrestaProContext db, IWebHostEnvironment env) 
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
+    var logger = services.GetRequiredService<ILogger<Program>>();
     try
     {
         var context = services.GetRequiredService<PrestaProContext>();
-        DbInitializer.Initialize(context);
-        Console.WriteLine("✅ Database ensured created and seeded.");
+        var cambiosEsquema = DbInitializer.Initialize(context, seedDemoData: demoMode);
+        foreach (var cambio in cambiosEsquema)
+        {
+            logger.LogWarning("Esquema actualizado automáticamente: {Sql}", cambio);
+        }
+        DbInitializer.EnsureSuperAdmin(
+            context,
+            Environment.GetEnvironmentVariable("SUPERADMIN_USER"),
+            Environment.GetEnvironmentVariable("SUPERADMIN_PASSWORD"),
+            Environment.GetEnvironmentVariable("SUPERADMIN_EMAIL"));
+        logger.LogInformation("Base de datos verificada. Modo demo: {DemoMode}", demoMode);
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"❌ An error occurred creating the DB: {ex.Message}");
+        logger.LogError(ex, "Error inicializando la base de datos");
     }
 }
 

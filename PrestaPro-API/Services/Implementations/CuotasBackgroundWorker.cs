@@ -74,6 +74,14 @@ public class CuotasBackgroundWorker : BackgroundService
                 await context.SaveChangesAsync(stoppingToken);
                 _logger.LogInformation("⏰ CuotasBackgroundWorker: Se actualizaron {Count} cuotas a estado 'Vencida' respetando días de gracia.", count);
             }
+
+            var registrosVencidos = await context.IdempotencyRecords
+                .Where(r => r.ExpiresAt < DateTime.UtcNow)
+                .ExecuteDeleteAsync(stoppingToken);
+            if (registrosVencidos > 0)
+            {
+                _logger.LogInformation("CuotasBackgroundWorker: se depuraron {Count} registros de idempotencia vencidos.", registrosVencidos);
+            }
         }
         catch (Exception ex)
         {

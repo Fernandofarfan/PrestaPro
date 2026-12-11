@@ -1,10 +1,12 @@
 using System;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Services.Interfaces;
@@ -13,13 +15,45 @@ namespace PrestaPro.Services.Implementations
 {
     public class PortalService : IPortalService
     {
+        private const int MaxIntentosOtp = 5;
+        private static readonly TimeSpan VigenciaOtp = TimeSpan.FromMinutes(10);
+
         private readonly PrestaProContext _context;
         private readonly IMemoryCache _cache;
+        private readonly IEmailService? _emailService;
+        private readonly ILogger<PortalService>? _logger;
 
-        public PortalService(PrestaProContext context, IMemoryCache? cache = null)
+        public PortalService(PrestaProContext context, IMemoryCache? cache = null, IEmailService? emailService = null, ILogger<PortalService>? logger = null)
         {
             _context = context;
             _cache = cache ?? new MemoryCache(new MemoryCacheOptions());
+            _emailService = emailService;
+            _logger = logger;
+        }
+
+        private sealed class OtpEntry
+        {
+            public string Codigo { get; init; } = string.Empty;
+            public int Intentos;
+        }
+
+        private static string OtpCacheKey(int dni) => $"PORTAL_OTP_{dni}";
+
+        public async Task<PortalBorrowerInfoDTO> LoginAsync(PortalLoginRequestDTO request, CancellationToken cancellationToken = default)
+        {
+            if (request == null || request.Dni <= 0)
+            {
+                throw new ArgumentException("DNI inválido.");
+            }
+
+            if (!ValidarOtp(request.Dni, request.CodigoOtp))
+            {
+                throw new UnauthorizedAccessException("Código de verificación incorrecto o vencido. Solicite uno nuevo.");
+            }
+
+            var summary = await GetBorrowerAccountSummary(request.Dni, request.Telefono, cancellationToken);
+            _cache.Remove(OtpCacheKey(request.Dni));
+            return summary;
         }
 
         public async Task<PortalBorrowerInfoDTO> GetBorrowerAccountSummary(int dni, string? telefono = null, CancellationToken cancellationToken = default)
@@ -39,17 +73,7 @@ namespace PrestaPro.Services.Implementations
                 throw new ArgumentException("No se encontró ningún cliente registrado con el DNI indicado.");
             }
 
-            if (!string.IsNullOrWhiteSpace(telefono) && !string.IsNullOrWhiteSpace(prestatario.Telefono))
-            {
-                var cleanInput = new string(telefono.Where(char.IsDigit).ToArray());
-                var cleanDb = new string(prestatario.Telefono.Where(char.IsDigit).ToArray());
-
-                bool matches = cleanDb.EndsWith(cleanInput) || cleanInput.EndsWith(cleanDb) || cleanDb == cleanInput;
-                if (!matches)
-                {
-                    throw new UnauthorizedAccessException("El número de teléfono ingresado no coincide con el registrado.");
-                }
-            }
+            ValidarTelefono(telefono, prestatario.Telefono);
 
             var info = new PortalBorrowerInfoDTO
             {
@@ -101,10 +125,10 @@ namespace PrestaPro.Services.Implementations
             var pago = await _context.Pagos
                 .Include(p => p.IdMedioPagoNavigation)
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.DniPrestatarioNavigation)
                 .Include(p => p.IdCuotaNavigation)
-                    .ThenInclude(c => c.IdPrestamoNavigation)
+                    .ThenInclude(c => c!.IdPrestamoNavigation)
                         .ThenInclude(pr => pr.IdPrestamistaNavigation)
                 .FirstOrDefaultAsync(p => p.IdPago == idPago, cancellationToken);
 
@@ -118,6 +142,7 @@ namespace PrestaPro.Services.Implementations
             var prestatario = prestamo.DniPrestatarioNavigation;
             var prestamista = prestamo.IdPrestamistaNavigation;
 
+            // El endpoint es público (QR del comprobante): se enmascaran los datos personales del cliente.
             return new ReceiptVerificationDTO
             {
                 Valido = true,
@@ -131,8 +156,8 @@ namespace PrestaPro.Services.Implementations
                 IdPrestamo = prestamo.IdPrestamo,
                 NroCuota = cuota.NroCuota,
                 TotalCuotas = prestamo.CantidadCtas,
-                PrestatarioNombre = prestatario != null ? $"{prestatario.Nombre} {prestatario.Apellido}".Trim() : "Cliente",
-                PrestatarioDni = prestatario != null ? prestatario.Dni.ToString() : "",
+                PrestatarioNombre = prestatario != null ? EnmascararNombre(prestatario.Nombre, prestatario.Apellido) : "Cliente",
+                PrestatarioDni = prestatario != null ? EnmascararDni(prestatario.Dni) : "",
                 PrestamistaNombre = prestamista?.NombreFantasia ?? $"{prestamista?.Nombre} {prestamista?.Apellido}".Trim(),
                 PrestamistaCuit = prestamista?.Cuit ?? "",
                 PrestamistaDireccion = prestamista?.Direccion ?? "",
@@ -143,7 +168,7 @@ namespace PrestaPro.Services.Implementations
 
         public async Task<string> RequestOtpAsync(PortalRequestOtpDTO dto, CancellationToken cancellationToken = default)
         {
-            if (dto.Dni <= 0) throw new ArgumentException("DNI inválido.");
+            if (dto == null || dto.Dni <= 0) throw new ArgumentException("DNI inválido.");
 
             var prestatario = await _context.Prestatarios
                 .FirstOrDefaultAsync(p => p.Dni == dto.Dni, cancellationToken);
@@ -151,13 +176,13 @@ namespace PrestaPro.Services.Implementations
             if (prestatario == null)
                 throw new ArgumentException("No se encontró ningún prestatario registrado con el DNI indicado.");
 
-            // Generar código OTP numérico de 4 dígitos
-            var otpCode = RandomNumberGenerator.GetInt32(1000, 9999).ToString();
-            var cacheKey = $"PORTAL_OTP_{dto.Dni}";
+            ValidarTelefono(dto.Telefono, prestatario.Telefono);
 
-            _cache.Set(cacheKey, otpCode, TimeSpan.FromMinutes(10));
+            var otpCode = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+            _cache.Set(OtpCacheKey(dto.Dni), new OtpEntry { Codigo = otpCode }, VigenciaOtp);
 
-            // Log de notificación
+            var enviadoPorEmail = await EnviarOtpPorEmailAsync(prestatario, otpCode);
+
             _context.NotificacionLogs.Add(new NotificacionLog
             {
                 IdPrestamista = prestatario.IdPrestamista,
@@ -165,9 +190,9 @@ namespace PrestaPro.Services.Implementations
                 Dni = prestatario.Dni,
                 NombrePrestatario = $"{prestatario.Nombre} {prestatario.Apellido}".Trim(),
                 Telefono = prestatario.Telefono ?? dto.Telefono ?? "",
-                Canal = "SMS_WhatsApp",
+                Canal = enviadoPorEmail ? "Email" : "SMS_WhatsApp",
                 TipoPlantilla = "CodigoSeguridadOTP",
-                Mensaje = $"Tu código de verificación seguro para acceder a PrestaPro es: {otpCode}. Válido por 10 minutos.",
+                Mensaje = "Se generó un código de verificación de un solo uso para el portal de autogestión (válido por 10 minutos).",
                 Estado = "Enviado"
             });
 
@@ -178,19 +203,8 @@ namespace PrestaPro.Services.Implementations
 
         public Task<bool> VerifyOtpAsync(PortalVerifyOtpDTO dto, CancellationToken cancellationToken = default)
         {
-            if (dto.Dni <= 0 || string.IsNullOrWhiteSpace(dto.CodigoOtp)) return Task.FromResult(false);
-
-            var cacheKey = $"PORTAL_OTP_{dto.Dni}";
-            if (_cache.TryGetValue<string>(cacheKey, out var storedOtp) && storedOtp == dto.CodigoOtp.Trim())
-            {
-                _cache.Remove(cacheKey);
-                return Task.FromResult(true);
-            }
-
-            // Para pruebas de desarrollo y demo se admite 1234
-            if (dto.CodigoOtp.Trim() == "1234") return Task.FromResult(true);
-
-            return Task.FromResult(false);
+            if (dto == null || dto.Dni <= 0) return Task.FromResult(false);
+            return Task.FromResult(ValidarOtp(dto.Dni, dto.CodigoOtp));
         }
 
         public async Task<SolicitudRenovacionResponseDTO> SolicitarRenovacionAsync(SolicitarRenovacionDTO dto, CancellationToken cancellationToken = default)
@@ -206,6 +220,8 @@ namespace PrestaPro.Services.Implementations
                 throw new ArgumentException("Prestatario no encontrado.");
 
             var ticketId = RandomNumberGenerator.GetInt32(100000, 999999);
+            var motivo = string.IsNullOrWhiteSpace(dto.Motivo) ? "Sin motivo especificado" : dto.Motivo.Trim();
+            if (motivo.Length > 300) motivo = motivo[..300];
 
             _context.NotificacionLogs.Add(new NotificacionLog
             {
@@ -213,10 +229,10 @@ namespace PrestaPro.Services.Implementations
                 Fecha = DateTime.UtcNow,
                 Dni = prestatario.Dni,
                 NombrePrestatario = $"{prestatario.Nombre} {prestatario.Apellido}".Trim(),
-                Telefono = dto.TelefonoContacto ?? prestatario.Telefono ?? "",
+                Telefono = Truncar(dto.TelefonoContacto ?? prestatario.Telefono ?? "", 30),
                 Canal = "PortalAutogestion",
                 TipoPlantilla = "SolicitudRenovacion",
-                Mensaje = $"[SOLICITUD DE RENOVACIÓN #{ticketId}] Monto: ${dto.MontoSolicitado:N2} en {dto.CantidadCuotasSugeridas} cuotas. Motivo: {dto.Motivo ?? "Sin motivo especificado"}",
+                Mensaje = $"[SOLICITUD DE RENOVACIÓN #{ticketId}] Monto: ${dto.MontoSolicitado:N2} en {dto.CantidadCuotasSugeridas} cuotas. Motivo: {motivo}",
                 Estado = "PendienteRevision"
             });
 
@@ -229,6 +245,76 @@ namespace PrestaPro.Services.Implementations
                 FechaSolicitud = DateTime.UtcNow,
                 Mensaje = $"¡Tu solicitud #{ticketId} fue recibida con éxito! Un asesor de la financiera se comunicará a la brevedad."
             };
+        }
+
+        private bool ValidarOtp(int dni, string? codigo)
+        {
+            if (string.IsNullOrWhiteSpace(codigo)) return false;
+
+            var cacheKey = OtpCacheKey(dni);
+            if (!_cache.TryGetValue<OtpEntry>(cacheKey, out var entry) || entry == null) return false;
+
+            var esperado = Encoding.UTF8.GetBytes(entry.Codigo);
+            var recibido = Encoding.UTF8.GetBytes(codigo.Trim());
+            if (CryptographicOperations.FixedTimeEquals(esperado, recibido)) return true;
+
+            if (Interlocked.Increment(ref entry.Intentos) >= MaxIntentosOtp)
+            {
+                _cache.Remove(cacheKey);
+            }
+
+            return false;
+        }
+
+        private static void ValidarTelefono(string? telefonoIngresado, string? telefonoRegistrado)
+        {
+            if (string.IsNullOrWhiteSpace(telefonoIngresado)) return;
+
+            var registrado = SoloDigitos(telefonoRegistrado);
+            if (registrado.Length < 6) return;
+
+            var ingresado = SoloDigitos(telefonoIngresado);
+            var largoComparado = Math.Min(8, registrado.Length);
+
+            if (ingresado.Length < largoComparado || !ingresado.EndsWith(registrado[^largoComparado..], StringComparison.Ordinal))
+            {
+                throw new UnauthorizedAccessException("El número de teléfono ingresado no coincide con el registrado.");
+            }
+        }
+
+        private async Task<bool> EnviarOtpPorEmailAsync(Prestatario prestatario, string otpCode)
+        {
+            if (_emailService == null || string.IsNullOrWhiteSpace(prestatario.Correo)) return false;
+
+            try
+            {
+                await _emailService.SendEmailAsync(
+                    prestatario.Correo,
+                    "Tu código de acceso al portal de clientes",
+                    $"<p>Hola {System.Net.WebUtility.HtmlEncode(prestatario.Nombre)},</p><p>Tu código de verificación es: <strong>{otpCode}</strong></p><p>Vence en 10 minutos. Si no lo solicitaste, ignorá este mensaje.</p>");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "No se pudo enviar el código OTP por email al prestatario {Dni}", prestatario.Dni);
+                return false;
+            }
+        }
+
+        private static string SoloDigitos(string? valor) => new((valor ?? string.Empty).Where(char.IsDigit).ToArray());
+
+        private static string Truncar(string valor, int largo) => valor.Length <= largo ? valor : valor[..largo];
+
+        private static string EnmascararNombre(string? nombre, string? apellido)
+        {
+            var nombreVisible = string.IsNullOrWhiteSpace(nombre) ? "Cliente" : nombre.Trim();
+            return string.IsNullOrWhiteSpace(apellido) ? nombreVisible : $"{nombreVisible} {char.ToUpperInvariant(apellido.Trim()[0])}.";
+        }
+
+        private static string EnmascararDni(int dni)
+        {
+            var texto = dni.ToString();
+            return texto.Length <= 3 ? texto : new string('*', texto.Length - 3) + texto[^3..];
         }
     }
 }

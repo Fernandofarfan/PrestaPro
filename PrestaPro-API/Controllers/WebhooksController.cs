@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PrestaPro.DTOs;
@@ -34,7 +34,7 @@ public class WebhooksController : ControllerBase
     {
         try
         {
-            var result = await _pagoOnlineService.GenerarCobroOnlineAsync(_currentUser.PrestamistaId, request);
+            var result = await _pagoOnlineService.GenerarCobroOnlineAsync(_currentUser.TenantId, request);
             return Ok(result);
         }
         catch (System.ArgumentException ex)
@@ -43,7 +43,7 @@ public class WebhooksController : ControllerBase
         }
         catch (System.UnauthorizedAccessException ex)
         {
-            return Forbid(ex.Message);
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
         }
     }
 
@@ -51,6 +51,9 @@ public class WebhooksController : ControllerBase
     [HttpPost("simular-pago")]
     public async Task<ActionResult<WebhookProcessResultDto>> SimularPago([FromBody] SimularPagoWebhookRequestDto request)
     {
+        if (!_currentUser.IsAdmin && !_currentUser.IsSupervisor && !_currentUser.IsCajero)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Su rol no tiene permisos para registrar cobros online." });
+
         if (request.IdCuota <= 0 || request.Monto <= 0)
             return BadRequest(new { message = "Datos de simulación inválidos." });
 
@@ -58,8 +61,9 @@ public class WebhooksController : ControllerBase
             request.IdCuota,
             request.Monto,
             request.MedioPago,
-            request.ExternalReference ?? $"SIM-{System.DateTimeOffset.UtcNow.ToUnixTimeSeconds()}");
+            request.ExternalReference ?? $"SIM-{System.DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
+            _currentUser.TenantId);
 
-        return Ok(result);
+        return result.Exitoso ? Ok(result) : BadRequest(new { message = result.Mensaje });
     }
 }

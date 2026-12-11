@@ -41,7 +41,9 @@ namespace PrestaPro.Services.Implementations
             if (!allowedExts.Contains(ext))
                 throw new ArgumentException("Extensión de archivo no permitida. Solo .pdf, .jpg, .jpeg y .png.");
 
-            var tenantId = _currentUser.TenantId;
+            if (!await TieneFirmaValidaAsync(request.Archivo, ext, cancellationToken))
+                throw new ArgumentException("El contenido del archivo no corresponde a un PDF, JPEG o PNG válido.");
+
             var count = await _context.Documentos.CountAsync(d => d.SubidoPor == _currentUser.PrestamistaId && d.Activo, cancellationToken);
             if (count >= 100)
                 throw new InvalidOperationException("Ha alcanzado el límite de archivos (100).");
@@ -68,7 +70,7 @@ namespace PrestaPro.Services.Implementations
                 NombreOriginal = nombreArchivo,
                 RutaStorage = ruta,
                 ContentType = request.Archivo.ContentType,
-                SubidoPor = request.UsuarioId,
+                SubidoPor = _currentUser.PrestamistaId,
                 FechaSubida = DateTime.UtcNow,
                 Activo = true
             };
@@ -106,7 +108,7 @@ namespace PrestaPro.Services.Implementations
                 .FirstOrDefaultAsync(d => d.IdDocumento == idDocumento && d.Activo, cancellationToken);
 
             if (documento == null)
-                throw new Exception("Documento no encontrado.");
+                throw new KeyNotFoundException("Documento no encontrado.");
 
             await ValidarEntidadAsync(documento.EntidadTipo, documento.EntidadId, cancellationToken);
 
@@ -123,7 +125,7 @@ namespace PrestaPro.Services.Implementations
                 .FirstOrDefaultAsync(d => d.IdDocumento == idDocumento, cancellationToken);
 
             if (documento == null)
-                throw new Exception("Documento no encontrado.");
+                throw new KeyNotFoundException("Documento no encontrado.");
 
             await ValidarEntidadAsync(documento.EntidadTipo, documento.EntidadId, cancellationToken);
 
@@ -131,6 +133,22 @@ namespace PrestaPro.Services.Implementations
             await _context.SaveChangesAsync(cancellationToken);
 
             await _fileStorage.EliminarAsync(documento.RutaStorage, cancellationToken);
+        }
+
+        private static async Task<bool> TieneFirmaValidaAsync(IFormFile archivo, string extension, CancellationToken cancellationToken)
+        {
+            var cabecera = new byte[8];
+            await using var stream = archivo.OpenReadStream();
+            var leidos = await stream.ReadAtLeastAsync(cabecera, cabecera.Length, throwOnEndOfStream: false, cancellationToken);
+            var firma = cabecera.AsSpan(0, leidos);
+
+            return extension switch
+            {
+                ".pdf" => firma.StartsWith("%PDF-"u8),
+                ".png" => firma.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }),
+                ".jpg" or ".jpeg" => firma.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }),
+                _ => false
+            };
         }
 
         private async Task ValidarEntidadAsync(string entidadTipo, int entidadId, CancellationToken cancellationToken)
@@ -144,7 +162,7 @@ namespace PrestaPro.Services.Implementations
                     {
                         var existe = await _context.Prestatarios.AnyAsync(p => p.Dni == entidadId && p.IdPrestamista == tenantId, cancellationToken);
                         if (!existe)
-                            throw new Exception($"Prestatario con ID {entidadId} no encontrado.");
+                            throw new KeyNotFoundException($"Prestatario con ID {entidadId} no encontrado.");
                         break;
                     }
 
@@ -152,12 +170,12 @@ namespace PrestaPro.Services.Implementations
                     {
                         var existe = await _context.Prestamos.AnyAsync(p => p.IdPrestamo == entidadId && p.IdPrestamista == tenantId, cancellationToken);
                         if (!existe)
-                            throw new Exception($"Préstamo con ID {entidadId} no encontrado.");
+                            throw new KeyNotFoundException($"Préstamo con ID {entidadId} no encontrado.");
                         break;
                     }
 
                 default:
-                    throw new Exception($"Tipo de entidad '{entidadTipo}' no soportado.");
+                    throw new ArgumentException($"Tipo de entidad '{entidadTipo}' no soportado.");
             }
         }
     }

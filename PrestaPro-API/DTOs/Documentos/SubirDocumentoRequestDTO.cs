@@ -17,6 +17,5 @@ namespace PrestaPro.DTOs.Documentos;
         [Required(ErrorMessage = "El Archivo es obligatorio")]
         public IFormFile Archivo { get; set; } = null!;
 
-        [Required(ErrorMessage = "El Id de Usuario es obligatorio")]
-        public int UsuarioId { get; set; }
+        public int? UsuarioId { get; set; }
     }

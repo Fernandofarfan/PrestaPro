@@ -1,9 +1,8 @@
 ﻿using System;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using PrestaPro.Core;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Services.Interfaces;
@@ -56,8 +55,18 @@ public class PagoOnlineService : IPagoOnlineService
         };
     }
 
-    public async Task<WebhookProcessResultDto> ProcesarPagoOnlineAsync(int idCuota, decimal monto, string medioPago, string? externalReference)
+    public async Task<WebhookProcessResultDto> ProcesarPagoOnlineAsync(int idCuota, decimal monto, string medioPago, string? externalReference, int? tenantId = null)
     {
+        if (monto <= 0)
+        {
+            return new WebhookProcessResultDto
+            {
+                Exitoso = false,
+                IdCuota = idCuota,
+                Mensaje = "El monto del pago debe ser mayor que cero."
+            };
+        }
+
         var cuota = await _context.Cuotas.FindAsync(idCuota);
 
         if (cuota == null)
@@ -67,6 +76,35 @@ public class PagoOnlineService : IPagoOnlineService
                 Exitoso = false,
                 Mensaje = $"No se encontró la cuota #{idCuota}"
             };
+        }
+
+        var prestamo = await _context.Prestamos.FindAsync(cuota.IdPrestamo);
+
+        if (prestamo == null || (tenantId.HasValue && prestamo.IdPrestamista != tenantId.Value))
+        {
+            return new WebhookProcessResultDto
+            {
+                Exitoso = false,
+                Mensaje = "Préstamo asociado no encontrado"
+            };
+        }
+
+        var referencia = string.IsNullOrWhiteSpace(externalReference) ? null : ImputacionFinanciera.Truncar(externalReference.Trim(), 100);
+        if (referencia != null)
+        {
+            var marcaReferencia = $"Ref: {referencia} |";
+            var yaProcesado = await _context.Pagos.AnyAsync(p => p.IdCuota == idCuota && p.Observaciones != null && p.Observaciones.Contains(marcaReferencia));
+            if (yaProcesado)
+            {
+                return new WebhookProcessResultDto
+                {
+                    Exitoso = true,
+                    IdCuota = idCuota,
+                    MontoCobrado = 0,
+                    EstadoCuotaResultante = cuota.IdEstado == 2 ? "Saldada" : "Parcialmente Pagada",
+                    Mensaje = "La notificación de pago ya había sido procesada previamente."
+                };
+            }
         }
 
         if (cuota.IdEstado == 2)
@@ -81,20 +119,21 @@ public class PagoOnlineService : IPagoOnlineService
             };
         }
 
-        var prestamo = await _context.Prestamos.FindAsync(cuota.IdPrestamo);
-
-        if (prestamo == null)
+        if (prestamo.IdEstado == 3)
         {
             return new WebhookProcessResultDto
             {
                 Exitoso = false,
-                Mensaje = "Préstamo asociado no encontrado"
+                IdCuota = idCuota,
+                Mensaje = "No se pueden registrar pagos en un préstamo eliminado."
             };
         }
 
-        var saldoActual = cuota.SaldoPendiente ?? cuota.Monto;
+        var saldoActual = ImputacionFinanciera.SaldoCuota(cuota);
         var montoAplicado = Math.Min(monto, saldoActual);
-        var nuevoSaldoCuota = Math.Max(0, saldoActual - montoAplicado);
+        var excedente = monto - montoAplicado;
+        var (interesImputado, capitalImputado) = ImputacionFinanciera.ImputarInteresYCapital(cuota, montoAplicado);
+        var nuevoSaldoCuota = saldoActual - montoAplicado;
 
         cuota.SaldoPendiente = nuevoSaldoCuota;
         if (nuevoSaldoCuota == 0)
@@ -107,28 +146,38 @@ public class PagoOnlineService : IPagoOnlineService
                     ?? await _context.MediosDePagos.FirstOrDefaultAsync()
                     ?? new MediosDePago { IdMedioPago = 1 };
 
-        // Registrar Pago
+        var medioDescripcion = string.IsNullOrWhiteSpace(medioPago) ? "Pago Online" : ImputacionFinanciera.Truncar(medioPago.Trim(), 50);
+
         var nuevoPago = new Pago
         {
             IdCuota = cuota.IdCuota,
             FecPago = DateTime.Now,
             IdMedioPago = medio.IdMedioPago,
-            Monto = montoAplicado,
+            Monto = monto,
             Saldo = nuevoSaldoCuota,
-            Estado = "Aprobado",
+            Estado = ImputacionFinanciera.EstadoPagoAprobado,
             Descuento = 0,
             Recargo = 0,
             Cotizacion = 1,
-            Observaciones = $"Pago Online Automático ({medioPago}) - Ref: {externalReference ?? "N/A"}"
+            MontoInteres = interesImputado,
+            MontoCapital = capitalImputado,
+            SaldoAFavorGenerado = excedente,
+            Observaciones = ImputacionFinanciera.Truncar($"Ref: {referencia ?? "N/A"} | Pago Online Automático ({medioDescripcion})", 255)
         };
 
         _context.Pagos.Add(nuevoPago);
-        await _context.SaveChangesAsync();
 
-        // Actualizar saldo del préstamo
-        var cuotasPrestamo = (prestamo.Cuota != null && prestamo.Cuota.Any())
-            ? prestamo.Cuota.ToList()
-            : await _context.Cuotas.Where(c => c.IdPrestamo == prestamo.IdPrestamo).ToListAsync();
+        if (excedente > 0)
+        {
+            var prestatario = await _context.Prestatarios.FindAsync(prestamo.DniPrestatario);
+            if (prestatario != null)
+            {
+                prestatario.SaldoAFavor += excedente;
+            }
+        }
+
+        // Actualizar saldo del préstamo (las cuotas ya rastreadas conservan los cambios en memoria)
+        var cuotasPrestamo = await _context.Cuotas.Where(c => c.IdPrestamo == prestamo.IdPrestamo).ToListAsync();
 
         var totalSaldoRestante = cuotasPrestamo.Where(c => c.IdEstado != 2).Sum(c => c.SaldoPendiente ?? c.Monto);
         prestamo.SaldoRestante = totalSaldoRestante;
@@ -137,22 +186,21 @@ public class PagoOnlineService : IPagoOnlineService
             prestamo.IdEstado = 2; // Finalizado
         }
 
-        // Registrar en Caja
-        var movimientoCaja = new CajaMovimiento
+        // Registrar en Caja (vinculado por navegación para persistir todo en una única transacción)
+        _context.CajaMovimientos.Add(new CajaMovimiento
         {
             IdPrestamista = prestamo.IdPrestamista,
             Fecha = DateTime.Today,
             Tipo = "Ingreso",
             Concepto = $"Cobro Online Cuota #{cuota.NroCuota} - Préstamo #{prestamo.IdPrestamo}",
-            Monto = montoAplicado,
-            MedioPago = medioPago,
+            Monto = monto,
+            MedioPago = medioDescripcion,
             IdPrestamo = prestamo.IdPrestamo,
-            IdPago = nuevoPago.IdPago,
-            Observaciones = $"Conciliación automática por Pasarela/Webhook ({externalReference})",
+            PagoNavigation = nuevoPago,
+            Observaciones = ImputacionFinanciera.Truncar($"Conciliación automática por Pasarela/Webhook ({referencia ?? "N/A"})", 500),
             FechaCreacion = DateTime.UtcNow
-        };
+        });
 
-        _context.CajaMovimientos.Add(movimientoCaja);
         await _context.SaveChangesAsync();
 
         return new WebhookProcessResultDto
@@ -160,31 +208,33 @@ public class PagoOnlineService : IPagoOnlineService
             Exitoso = true,
             IdPago = nuevoPago.IdPago,
             IdCuota = cuota.IdCuota,
-            MontoCobrado = montoAplicado,
+            MontoCobrado = monto,
             EstadoCuotaResultante = cuota.IdEstado == 2 ? "Saldada" : "Parcialmente Pagada",
-            Mensaje = "Pago procesado y conciliado exitosamente en tiempo real"
+            Mensaje = excedente > 0
+                ? $"Pago procesado. El excedente de {excedente:N2} se acreditó como saldo a favor del cliente."
+                : "Pago procesado y conciliado exitosamente en tiempo real"
         };
     }
 
-    public async Task<WebhookProcessResultDto> ProcesarWebhookMercadoPagoAsync(MercadoPagoWebhookPayload payload)
+    public Task<WebhookProcessResultDto> ProcesarWebhookMercadoPagoAsync(MercadoPagoWebhookPayload payload)
     {
         if (payload?.Data?.Id == null)
         {
-            return new WebhookProcessResultDto
+            return Task.FromResult(new WebhookProcessResultDto
             {
                 Exitoso = false,
                 Mensaje = "Payload de webhook inválido o sin ID de pago"
-            };
+            });
         }
 
         // En ambiente real aquí se consulta la API de Mercado Pago con el accessToken:
         // var mpPayment = await _mpClient.GetPaymentAsync(payload.Data.Id);
         // var idCuota = ExtractCuotaId(mpPayment.ExternalReference);
 
-        return new WebhookProcessResultDto
+        return Task.FromResult(new WebhookProcessResultDto
         {
             Exitoso = true,
             Mensaje = $"Notificación IPN recibida para pago MP #{payload.Data.Id}"
-        };
+        });
     }
 }

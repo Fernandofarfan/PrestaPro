@@ -50,7 +50,8 @@ public class CrearMiembroEquipoRequestDTO
     public string Correo { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "La contraseña es obligatoria")]
-    [MinLength(6, ErrorMessage = "La contraseña debe tener al menos 6 caracteres")]
+    [StringLength(64, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 64 caracteres")]
+    [RegularExpression(@"^(?=.*[0-9]).*$", ErrorMessage = "La contraseña debe contener al menos un número")]
     public string Contrasenia { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "El rol es obligatorio")]

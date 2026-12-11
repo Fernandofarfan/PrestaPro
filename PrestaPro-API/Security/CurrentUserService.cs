@@ -49,7 +49,7 @@ public class CurrentUserService : ICurrentUserService
             if (user?.Identity?.IsAuthenticated != true)
                 return "Guest";
 
-            return user.FindFirst(ClaimTypes.Role)?.Value ?? "Admin";
+            return user.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
         }
     }
 
