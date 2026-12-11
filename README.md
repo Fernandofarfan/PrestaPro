@@ -65,6 +65,8 @@ Toda la documentación técnica profunda, auditorías y guías de negocio se enc
 | **`admin`** | **`Password123!`** | Administrador | Acceso total a la plataforma |
 | **`demo`** | **`Password123!`** | Operador Demo | Modo demostración para pruebas |
 
+> Estas cuentas se crean **solo en modo demo** (`DEMO_MODE=true`, activo por defecto en el entorno `Development`). En producción no se siembran usuarios con contraseñas conocidas: la cuenta de plataforma con rol `SuperAdmin` se define con `SUPERADMIN_USER` y `SUPERADMIN_PASSWORD`. En modo demo, el código OTP del portal de clientes se muestra en pantalla para facilitar las pruebas.
+
 ---
 
 ## 🚀 Puesta en Marcha Rápida (Entorno Local)
@@ -83,11 +85,15 @@ npm install
 npm run dev -- --port 5173
 ```
 *Accede en tu navegador a `http://localhost:5173/login`.*
+*Requiere Node.js 20.19+ o 22.12+ (Vite 7); el CI y el Dockerfile usan Node 24 LTS.*
 
 ### 3️⃣ Ejecutar Pruebas Automatizadas
 ```bash
 dotnet test PrestaPro-API.Tests/PrestaPro.Tests.csproj
 ```
+
+### 4️⃣ Despliegue en Producción
+Copiá `.env.example` a `.env`, completá `POSTGRES_PASSWORD` y `JWT_KEY` (obligatorios) y ejecutá `docker compose -f docker-compose.prod.yml up -d --build`. Ver [DevOps y Despliegue](./docs/DEV_OPS_Y_DESPLIEGUE.md) para el resto de variables (`DEMO_MODE`, `PAYMENTS_WEBHOOK_SECRET`, `SUPERADMIN_*`).
 
 ---
 
@@ -111,7 +117,7 @@ PrestaPro/
 │   │   ├── services/       # Conectores Axios hacia la API y almacenamiento offline
 │   │   └── utils/          # Generadores PDF (Contratos, Pagarés, Recibos) e Impresión Térmica
 │
-├── PrestaPro-API.Tests/    # 🧪 Pruebas Unitarias Automatizadas (xUnit - 39 Tests)
+├── PrestaPro-API.Tests/    # 🧪 Pruebas Unitarias Automatizadas (xUnit - 91 Tests)
 └── docker-compose.prod.yml # 🐳 Orquestación de Contenedores para Producción
 ```
 

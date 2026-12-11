@@ -58,6 +58,7 @@ Al ingresar un pago (individual o en cascada), PrestaPro sigue rigurosamente el 
   $$\text{Días Mora} = \max(0, (\text{Fecha Cobro} - \text{Fecha Vencimiento}) - \text{Días de Gracia})$$
 - **Recargo Moratorio:**
   $$\text{Monto Mora} = \text{Monto Cuota} \cdot \left(\frac{\text{Tasa Mora Diaria}}{100}\right) \cdot \text{Días Mora}$$
+- **Mora Pendiente:** punitorios devengados menos los ya cobrados en pagos aprobados de la misma cuota; un pago parcial nunca vuelve a cobrar la mora ya abonada. Con una tasa de mora configurada en 0% no se generan punitorios.
 
 ---
 
@@ -67,6 +68,8 @@ Cuando un prestatario decide cancelar su préstamo antes de término:
 1. Se calcula el **Capital Pendiente no amortizado** de las cuotas futuras.
 2. Se **descuentan al 100% los intereses futuros no devengados** (bonificación total).
 3. Se adiciona únicamente la mora devengada a la fecha de liquidación.
+   - Las cuotas ya vencidas se cancelan por su saldo completo (capital + interés devengado); sólo se bonifica el interés de las cuotas futuras.
+   - El monto abonado más el descuento informado debe cubrir el total de la liquidación; el cobro queda desglosado en mora, interés y capital.
 4. Se registra automáticamente el ingreso contable en caja y se genera el recibo con sello de Libre Deuda.
 
 ---

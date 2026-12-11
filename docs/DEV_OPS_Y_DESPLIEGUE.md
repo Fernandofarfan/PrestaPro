@@ -20,30 +20,48 @@ graph TD
 
 ## 2. Variables de Entorno de Producción (`.env`)
 
-Crea un archivo `.env` en la raíz del servidor:
+Copiá `.env.example` (raíz del repositorio) a `.env` y completá los secretos. `docker-compose.prod.yml` se niega a arrancar si faltan `POSTGRES_PASSWORD` o `JWT_KEY`.
 
 ```ini
 # Base de Datos PostgreSQL
 POSTGRES_USER=prestapro_admin
-POSTGRES_PASSWORD=TuPasswordSuperSegura2026!
+POSTGRES_PASSWORD=<contraseña-aleatoria>
 POSTGRES_DB=prestapro_production
 
-# Backend .NET 10 API
-ASPNETCORE_ENVIRONMENT=Production
-DB_PROVIDER=Postgres
-DATABASE_URL=Host=postgres_db;Port=5432;Database=prestapro_production;Username=prestapro_admin;Password=TuPasswordSuperSegura2026!
-JWT_KEY=Clave-Ultra-Secreta-De-Produccion-Minimo-32-Caracteres-2026-X
-JWT_ISSUER=PrestaProAPI
-JWT_AUDIENCE=PrestaProApp
+# Autenticación: clave aleatoria propia de al menos 32 caracteres (openssl rand -base64 48).
+# Fuera de Development la API NO arranca si falta o si se usa la clave de desarrollo de appsettings.json.
+JWT_KEY=<clave-aleatoria>
+JWT_ISSUER=PrestaPro
+JWT_AUDIENCE=PrestaProFront
 FRONTEND_URL=https://prestapro.tudominio.com
+
+# Modo demo (por defecto: true sólo en Development). Siembra las cuentas demo/admin con contraseñas
+# públicas y muestra el OTP del portal en pantalla: NUNCA habilitarlo con datos reales.
+DEMO_MODE=false
+
+# Webhook de pagos: secreto HMAC-SHA256. Sin él, POST /api/checkout/webhook responde 503.
+PAYMENTS_WEBHOOK_SECRET=<secreto-compartido-con-la-pasarela>
+
+# Cuenta de plataforma con rol SuperAdmin (opcional; se crea o promueve al iniciar la API)
+SUPERADMIN_USER=
+SUPERADMIN_PASSWORD=
+SUPERADMIN_EMAIL=
+
+# SMTP (recuperación de contraseña y envío de códigos OTP del portal de clientes)
+EMAIL_PASSWORD=
 
 # Almacenamiento MinIO / S3 (Opcional)
 STORAGE_PROVIDER=Local
 # STORAGE_PROVIDER=S3
-# MINIO_ENDPOINT=minio:9000
-# MINIO_ACCESS_KEY=prestapro_minio_key
-# MINIO_SECRET_KEY=prestapro_minio_secret
 ```
+
+### Firma del webhook de pagos
+
+La pasarela debe enviar la cabecera `X-Signature: sha256=<hex>` calculada como `HMAC-SHA256(PAYMENTS_WEBHOOK_SECRET, cuerpo_crudo)`. Las notificaciones repetidas con la misma `externalReference` se ignoran (idempotencia) y los montos parciales no saldan la cuota completa.
+
+### Detrás de un proxy inverso
+
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (ya incluido en `docker-compose.prod.yml`) hace que la API use la IP real del cliente para el rate limiting. Habilitalo sólo si la API no está expuesta directamente a Internet.
 
 ---
 
