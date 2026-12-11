@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getOfficialDollar } from '../../services/dollarService';
 import api from '../../lib/axios';
-import { User, Moon, Sun, LogOut, Menu, Search, Calculator, Activity } from 'lucide-react';
+import { User, Moon, Sun, LogOut, Menu, Search, Calculator } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
 import { useAuth } from '../../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';

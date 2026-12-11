@@ -1,14 +1,9 @@
 import React, { useState } from 'react';
 import { 
   User, 
-  Search, 
-  CreditCard, 
-  CheckCircle2, 
   AlertCircle, 
-  Clock, 
   QrCode, 
   Download, 
-  FileText, 
   ShieldCheck, 
   ArrowRight,
   LogOut,
@@ -16,7 +11,6 @@ import {
   Phone,
   Mail,
   MapPin,
-  Calendar,
   KeyRound,
   Send,
   CheckCheck,
@@ -25,16 +19,13 @@ import {
 import { 
   getBorrowerAccount, 
   requestOtp, 
-  verifyOtp, 
   solicitarRenovacionCredito, 
-  PortalBorrowerInfo, 
-  PortalLoan, 
-  PortalCuota 
-} from '../services/portalService';
+  PortalBorrowerInfo} from '../services/portalService';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { DigitalPaymentModal } from '../components/payments/DigitalPaymentModal';
 import { printThermalReceipt } from '../utils/thermalPrinter';
 import { useToast } from '../context/ToastContext';
+import { getErrorMessage } from '../utils/apiError';
 
 export function BorrowerPortal() {
   const { addToast } = useToast();
@@ -76,14 +67,8 @@ export function BorrowerPortal() {
         setDemoOtpHint(res.demoOtp);
       }
       addToast('Código de verificación enviado. Ingréselo para continuar.', 'info');
-    } catch (err: any) {
-      // Fallback direct login if OTP fails
-      try {
-        const data = await getBorrowerAccount(parseInt(dniInput, 10), phoneInput || undefined);
-        setAccount(data);
-      } catch (innerErr: any) {
-        setError(innerErr?.response?.data?.message || 'No se encontró ningún cliente registrado con ese DNI.');
-      }
+    } catch (err) {
+      setError(getErrorMessage(err, 'No se pudo generar el código de verificación. Verifique el DNI ingresado.'));
     } finally {
       setLoading(false);
     }
@@ -98,26 +83,11 @@ export function BorrowerPortal() {
     try {
       const data = await getBorrowerAccount(parseInt(dniInput, 10), phoneInput || undefined, otpCode);
       setAccount(data);
+      setOtpCode('');
+      setDemoOtpHint(null);
       addToast(`¡Bienvenido/a ${data.nombre}!`, 'success');
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Código incorrecto o no se encontró el cliente.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDirectSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!dniInput.trim()) return;
-
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getBorrowerAccount(parseInt(dniInput, 10), phoneInput || undefined);
-      setAccount(data);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'No se encontró ningún cliente registrado con ese DNI.');
-      setAccount(null);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Código incorrecto o no se encontró el cliente.'));
     } finally {
       setLoading(false);
     }
@@ -139,7 +109,7 @@ export function BorrowerPortal() {
 
       addToast(res.mensaje || `Solicitud #${res.numeroTicket} enviada exitosamente.`, 'success');
       setIsRenewalModalOpen(false);
-    } catch (err: any) {
+    } catch {
       addToast('Error al enviar la solicitud de crédito.', 'error');
     } finally {
       setIsSubmittingRenewal(false);
@@ -251,14 +221,6 @@ export function BorrowerPortal() {
                     <span>{loading ? 'Consultando...' : 'Acceder con Código Seguro'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={handleDirectSearch}
-                    className="w-full py-2 text-xs text-muted hover:text-main font-medium underline"
-                  >
-                    Ingreso rápido directo sin OTP
-                  </button>
                 </div>
               </form>
             ) : (
@@ -272,14 +234,16 @@ export function BorrowerPortal() {
 
                 <div>
                   <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1.5">
-                    Ingrese el Código de 4 Dígitos
+                    Ingrese el Código de 6 Dígitos
                   </label>
                   <input
                     type="text"
                     maxLength={6}
-                    placeholder="1234"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="123456"
                     value={otpCode}
-                    onChange={e => setOtpCode(e.target.value)}
+                    onChange={e => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
                     className="w-full text-center py-3 bg-surfaceHighlight border border-border rounded-xl text-main font-mono text-xl font-bold tracking-widest focus:outline-none focus:border-primary-500"
                     required
                   />

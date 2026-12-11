@@ -126,7 +126,7 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
               <span className="text-xs text-muted">Rol:</span>
               <select
                 value={role}
-                onChange={e => setRole(e.target.value as any)}
+                onChange={e => setRole(e.target.value as typeof role)}
                 className="bg-surfaceHighlight border border-border rounded-lg text-xs px-2.5 py-1 text-main focus:outline-none focus:ring-1 focus:ring-primary-500"
               >
                 <option value="Prestatario">Prestatario Titular</option>

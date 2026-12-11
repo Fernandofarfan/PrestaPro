@@ -22,10 +22,11 @@ interface SidebarProps {
 }
 
 export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
-  const { logout, user, isAdmin, isSupervisor, isCobrador, isCajero } = useAuth();
+  const { logout, user, isAdmin, isSupervisor, isCobrador, isCajero, isSuperAdmin } = useAuth();
 
   const filteredItems = sidebarItems.filter(item => {
-    if (isAdmin || isSupervisor) return true;
+    if (item.to === '/superadmin') return isSuperAdmin;
+    if (isAdmin || isSupervisor || isSuperAdmin) return true;
     if (isCobrador) {
       return ['/', '/cobranzas-ruta', '/borrowers', '/payments', '/calculator'].includes(item.to);
     }

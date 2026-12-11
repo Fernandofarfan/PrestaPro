@@ -6,7 +6,8 @@ import {
   CuotaVencerDTO,
   MorosidadDetalleDTO,
   AnalistaTasaDTO,
-  TransactionDTO
+  TransactionDTO,
+  AgingMoraDTO
 } from '../types';
 
 export const getDashboardKpis = async (): Promise<DashboardKpisDTO> => {
@@ -69,8 +70,8 @@ export const getBalanceEvolution = async (): Promise<SerieTiempoDTO[]> => {
   return response.data;
 };
 
-export const getAgingMora = async () => {
-  const response = await api.get('/dashboard/aging-mora');
+export const getAgingMora = async (): Promise<AgingMoraDTO> => {
+  const response = await api.get<AgingMoraDTO>('/dashboard/aging-mora');
   return response.data;
 };
 

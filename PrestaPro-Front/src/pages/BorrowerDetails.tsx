@@ -21,14 +21,13 @@ import {
   Award, 
   CheckCircle2, 
   AlertTriangle, 
-  TrendingUp, 
   Sparkles,
   RefreshCw
 } from 'lucide-react';
 import { DocumentoDTO, PrestatarioDTO, EvaluacionCrediticiaResponseDTO, EvaluacionCrediticiaRequestDTO, CreditScoringDTO } from '../types';
 import { getLoanStatusLabel } from '../types/enums';
 import { StatusBadge } from '../components/ui/StatusBadge';
-import { formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate } from '../utils/formatters';
 import { useToast } from '../context/ToastContext';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 import { RiskEvaluationModal } from '../components/borrowers/RiskEvaluationModal';
@@ -163,7 +162,7 @@ export function BorrowerDetails() {
       await uploadMutation.mutateAsync(formData);
       setIsUploadModalOpen(false);
       setSelectedFile(null);
-    } catch (error) {
+    } catch {
       // Error is handled by mutation onError
     }
   };

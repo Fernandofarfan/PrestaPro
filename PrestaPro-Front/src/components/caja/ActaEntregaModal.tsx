@@ -5,6 +5,7 @@ import { exportActaEntregaBovedaPDF } from '../../utils/pdfGenerator';
 import { formatCurrency } from '../../utils/formatters';
 import { ShieldCheck, Download, AlertCircle, Loader2, X, DollarSign, Smartphone } from 'lucide-react';
 import { SignaturePad } from '../ui/SignaturePad';
+import { getErrorMessage } from '../../utils/apiError';
 
 interface Props {
   rendicion: RendicionCobradorDTO;
@@ -43,8 +44,8 @@ export const ActaEntregaModal: React.FC<Props> = ({ rendicion, onClose, onSucces
 
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Error al procesar el traspaso a bóveda.');
+    } catch (err) {
+      setError(getErrorMessage(err, 'Error al procesar el traspaso a bóveda.'));
     } finally {
       setLoading(false);
     }

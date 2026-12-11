@@ -12,6 +12,7 @@ interface AuthContextType {
   isSupervisor: boolean;
   isCobrador: boolean;
   isCajero: boolean;
+  isSuperAdmin: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -75,6 +76,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isSupervisor = userRol.toLowerCase() === 'supervisor';
   const isCobrador = userRol.toLowerCase() === 'cobrador';
   const isCajero = userRol.toLowerCase() === 'cajero';
+  const isSuperAdmin = userRol.toLowerCase() === 'superadmin';
 
   return (
     <AuthContext.Provider
@@ -88,6 +90,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isSupervisor,
         isCobrador,
         isCajero,
+        isSuperAdmin,
       }}
     >
       {children}

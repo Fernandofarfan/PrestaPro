@@ -26,8 +26,8 @@ export function openDatabase(): Promise<IDBDatabase> {
 
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = (event: any) => {
-      const db = event.target.result;
+    request.onupgradeneeded = (event: IDBVersionChangeEvent) => {
+      const db = (event.target as IDBOpenDBRequest).result;
       if (!db.objectStoreNames.contains('collections_queue')) {
         db.createObjectStore('collections_queue', { keyPath: 'id' });
       }
@@ -58,7 +58,7 @@ export async function saveOfflineCollection(item: Omit<OfflineCollectionRecord, 
       req.onsuccess = () => resolve(record);
       req.onerror = () => reject(req.error);
     });
-  } catch (err) {
+  } catch {
     // Fallback a localStorage si IndexedDB falla
     const existing = JSON.parse(localStorage.getItem('presta_offline_collections') || '[]');
     existing.push(record);
@@ -77,7 +77,7 @@ export async function getOfflineCollections(): Promise<OfflineCollectionRecord[]
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     });
-  } catch (err) {
+  } catch {
     // Fallback a localStorage
     return JSON.parse(localStorage.getItem('presta_offline_collections') || '[]');
   }
@@ -93,7 +93,7 @@ export async function deleteOfflineCollection(id: string): Promise<void> {
       req.onsuccess = () => resolve();
       req.onerror = () => reject(req.error);
     });
-  } catch (err) {
+  } catch {
     const existing: OfflineCollectionRecord[] = JSON.parse(localStorage.getItem('presta_offline_collections') || '[]');
     const filtered = existing.filter(item => item.id !== id);
     localStorage.setItem('presta_offline_collections', JSON.stringify(filtered));
@@ -110,12 +110,12 @@ export async function clearOfflineCollections(): Promise<void> {
       req.onsuccess = () => resolve();
       req.onerror = () => reject(req.error);
     });
-  } catch (err) {
+  } catch {
     localStorage.removeItem('presta_offline_collections');
   }
 }
 
-export async function cacheRouteData(key: string, data: any): Promise<void> {
+export async function cacheRouteData(key: string, data: unknown): Promise<void> {
   try {
     const db = await openDatabase();
     const tx = db.transaction('cached_routes', 'readwrite');
@@ -126,18 +126,18 @@ export async function cacheRouteData(key: string, data: any): Promise<void> {
   }
 }
 
-export async function getCachedRouteData(key: string): Promise<any | null> {
+export async function getCachedRouteData<T = unknown>(key: string): Promise<T | null> {
   try {
     const db = await openDatabase();
     return new Promise((resolve) => {
       const tx = db.transaction('cached_routes', 'readonly');
       const store = tx.objectStore('cached_routes');
       const req = store.get(key);
-      req.onsuccess = () => resolve(req.result ? req.result.data : null);
+      req.onsuccess = () => resolve(req.result ? (req.result.data as T) : null);
       req.onerror = () => resolve(null);
     });
   } catch {
     const saved = localStorage.getItem(`presta_cache_${key}`);
-    return saved ? JSON.parse(saved) : null;
+    return saved ? (JSON.parse(saved) as T) : null;
   }
 }

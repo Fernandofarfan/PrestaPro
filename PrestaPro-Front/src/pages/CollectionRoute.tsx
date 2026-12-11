@@ -2,15 +2,12 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { 
   MapPin, 
-  Calendar, 
   DollarSign, 
   Phone, 
   MessageCircle, 
   Printer, 
   CheckCircle, 
   RefreshCw, 
-  Filter, 
-  Clock, 
   User, 
   AlertTriangle,
   Navigation,
@@ -18,8 +15,6 @@ import {
   List,
   Compass,
   CalendarCheck,
-  AlertCircle,
-  ExternalLink,
   X
 } from 'lucide-react';
 import { getHojaDeRuta, registrarCobroExpress, RutaCobroItem } from '../services/rutaCobranzaService';
@@ -38,6 +33,7 @@ import {
   getCachedRouteData, 
   OfflineCollectionRecord 
 } from '../utils/indexedDB';
+import { getErrorMessage } from '../utils/apiError';
 
 export function CollectionRoute() {
   const { addToast } = useToast();
@@ -62,6 +58,8 @@ export function CollectionRoute() {
     getOfflineCollections().then(items => setOfflineQueue(items));
   }, []);
 
+  const syncOfflineQueueRef = React.useRef<() => Promise<void>>(async () => {});
+
   React.useEffect(() => {
     const handleOnline = async () => {
       setIsOnline(true);
@@ -69,7 +67,7 @@ export function CollectionRoute() {
       // Sincronizar automáticamente en segundo plano
       const pending = await getOfflineCollections();
       if (pending.length > 0) {
-        handleSyncOfflineQueue();
+        syncOfflineQueueRef.current();
       }
     };
     const handleOffline = () => {
@@ -83,7 +81,7 @@ export function CollectionRoute() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [addToast]);
 
   // Capture GPS on demand
   React.useEffect(() => {
@@ -107,7 +105,7 @@ export function CollectionRoute() {
     queryFn: () => getProfile(),
   });
 
-  const { data: items = [], isLoading, refetch } = useQuery({
+  const { data: items = [], isLoading, refetch } = useQuery<RutaCobroItem[]>({
     queryKey: ['collectionRoute', selectedDate, selectedFrecuencia],
     queryFn: async () => {
       try {
@@ -117,7 +115,7 @@ export function CollectionRoute() {
         return remoteData;
       } catch (err) {
         if (!navigator.onLine) {
-          const cached = await getCachedRouteData(`route_${selectedDate}_${selectedFrecuencia || 'all'}`);
+          const cached = await getCachedRouteData<RutaCobroItem[]>(`route_${selectedDate}_${selectedFrecuencia || 'all'}`);
           if (cached) {
             addToast('Cargando hoja de ruta desde memoria local (Offline).', 'info');
             return cached;
@@ -153,8 +151,8 @@ export function CollectionRoute() {
 
       setExpressModalItem(null);
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'Error al registrar el cobro express', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al registrar el cobro express'), 'error');
     }
   });
 
@@ -171,7 +169,7 @@ export function CollectionRoute() {
 
     if (!navigator.onLine) {
       // Guardar cobro en cola IndexedDB
-      const saved = await saveOfflineCollection({
+      await saveOfflineCollection({
         idCuota: expressModalItem.idCuota,
         idPrestamo: expressModalItem.idPrestamo,
         dni: expressModalItem.dniPrestatario,
@@ -244,6 +242,10 @@ export function CollectionRoute() {
       queryClient.invalidateQueries({ queryKey: ['cajaResumen'] });
     }
   };
+
+  React.useEffect(() => {
+    syncOfflineQueueRef.current = handleSyncOfflineQueue;
+  });
 
   const handleSavePromise = (e: React.FormEvent) => {
     e.preventDefault();

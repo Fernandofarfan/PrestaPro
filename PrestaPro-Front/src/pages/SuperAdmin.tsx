@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { 
   getSuperAdminStats, 
@@ -26,15 +26,13 @@ import {
   Sparkles, 
   Crown, 
   Activity, 
-  Layers,
-  Phone,
   Mail,
-  Calendar,
   Loader2,
   X
 } from 'lucide-react';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency } from '../utils/formatters';
 import { useToast } from '../context/ToastContext';
+import { getErrorMessage } from '../utils/apiError';
 
 export function SuperAdmin() {
   const queryClient = useQueryClient();
@@ -79,8 +77,8 @@ export function SuperAdmin() {
       addToast(data.message || 'Plan de suscripción actualizado', 'success');
       setSelectedTenantForPlan(null);
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'Error al actualizar plan', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al actualizar plan'), 'error');
     }
   });
 
@@ -90,8 +88,8 @@ export function SuperAdmin() {
       queryClient.invalidateQueries({ queryKey: ['superadmin-stats'] });
       addToast(data.message || 'Estado del inquilino actualizado', 'success');
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'Error al modificar estado', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al modificar estado'), 'error');
     }
   });
 
@@ -102,8 +100,8 @@ export function SuperAdmin() {
       addToast(data.message || 'Marca blanca guardada con éxito', 'success');
       setSelectedTenantForBranding(null);
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'Error al guardar marca blanca', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al guardar marca blanca'), 'error');
     }
   });
 
@@ -113,7 +111,7 @@ export function SuperAdmin() {
       idEmpresa: tenant.idEmpresa,
       planSuscripcion: tenant.planSuscripcion,
       estadoSuscripcion: tenant.estadoSuscripcion,
-      fechaVencimientoSuscripcion: tenant.fechaVencimientoSuscripcion ? tenant.fechaVencimientoSuscripcion.split('T')[0] as any : undefined,
+      fechaVencimientoSuscripcion: tenant.fechaVencimientoSuscripcion ? tenant.fechaVencimientoSuscripcion.split('T')[0] : undefined,
       limiteCreditosActivos: 5000,
       limiteEfectivoCobrador: 250000
     });

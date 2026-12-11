@@ -1,4 +1,3 @@
-import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { 
@@ -9,9 +8,7 @@ import {
   User, 
   Building2, 
   CreditCard, 
-  DollarSign, 
   Printer, 
-  ExternalLink,
   ArrowLeft,
   Lock
 } from 'lucide-react';

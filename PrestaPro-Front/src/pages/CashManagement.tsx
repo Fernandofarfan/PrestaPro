@@ -17,15 +17,9 @@ import {
   Plus, 
   Download, 
   FileSpreadsheet, 
-  Calendar, 
   Trash2, 
-  CheckCircle2, 
-  AlertTriangle, 
   Building2, 
-  DollarSign, 
-  CreditCard,
   RefreshCw,
-  Search,
   Filter,
   ArrowLeftRight,
   Layers,
@@ -34,7 +28,6 @@ import {
   FileText,
   Lock,
   Users,
-  Printer,
   X
 } from 'lucide-react';
 import { formatCurrency, formatDate } from '../utils/formatters';
@@ -42,21 +35,26 @@ import { exportToPDF } from '../utils/pdfGenerator';
 import { exportToExcel } from '../utils/excelGenerator';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 import { useToast } from '../context/ToastContext';
-import { NuevoMovimientoCajaDTO, TransferenciaCajasDTO, CierreCajaRequestDTO, RendicionCobradorDTO } from '../types';
+import { NuevoMovimientoCajaDTO, TransferenciaCajasDTO, RendicionCobradorDTO } from '../types';
 import { ActaEntregaModal } from '../components/caja/ActaEntregaModal';
+import { getErrorMessage } from '../utils/apiError';
+
+const fechaLocalISO = () => {
+  const ahora = new Date();
+  return new Date(ahora.getTime() - ahora.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+};
 
 export function CashManagement() {
   const queryClient = useQueryClient();
   const { addToast } = useToast();
 
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState<string>(fechaLocalISO());
   const [filterTipo, setFilterTipo] = useState<string>('Todos');
   const [activeTab, setActiveTab] = useState<'movimientos' | 'cierres' | 'rendicion'>('movimientos');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isArqueoOpen, setIsArqueoOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean; id?: number }>({ isOpen: false });
-  const [selectedCobradorDetalle, setSelectedCobradorDetalle] = useState<RendicionCobradorDTO | null>(null);
   const [selectedRendicionForActa, setSelectedRendicionForActa] = useState<RendicionCobradorDTO | null>(null);
 
   // Form State
@@ -114,8 +112,8 @@ export function CashManagement() {
       setIsModalOpen(false);
       setFormData({ tipo: 'Egreso', concepto: '', monto: 0, medioPago: 'Efectivo', observaciones: '' });
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'Error al registrar el movimiento', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al registrar el movimiento'), 'error');
     }
   });
 
@@ -128,8 +126,8 @@ export function CashManagement() {
       setIsTransferModalOpen(false);
       setTransferData({ cuentaOrigen: 'Efectivo', cuentaDestino: 'Banco', monto: 0, observaciones: '' });
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'Error al realizar la transferencia', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al realizar la transferencia'), 'error');
     }
   });
 
@@ -156,8 +154,8 @@ export function CashManagement() {
       ];
       exportToPDF(`Acta Oficial de Cierre de Caja #${cierreData.idCierre}`, headers, data, `Acta_Cierre_Caja_${cierreData.idCierre}`);
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'No se pudo realizar el cierre de caja', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'No se pudo realizar el cierre de caja'), 'error');
     }
   });
 
@@ -169,8 +167,8 @@ export function CashManagement() {
       addToast('Movimiento eliminado', 'success');
       setDeleteConfirm({ isOpen: false });
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'No se pudo eliminar el movimiento', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'No se pudo eliminar el movimiento'), 'error');
     }
   });
 
@@ -223,6 +221,15 @@ export function CashManagement() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <input
+            type="date"
+            value={selectedDate}
+            max={fechaLocalISO()}
+            onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+            className="px-3 py-2 bg-surfaceHighlight border border-border rounded-lg text-main text-sm focus:outline-none focus:border-primary-500"
+            title="Fecha de caja a consultar"
+            aria-label="Fecha de caja a consultar"
+          />
           <button
             onClick={() => { refetchResumen(); }}
             className="flex items-center gap-1.5 px-3 py-2 bg-surfaceHighlight hover:bg-border text-main rounded-lg border border-border transition-colors text-sm font-medium"
@@ -1115,7 +1122,10 @@ export function CashManagement() {
         onConfirm={() => {
           if (deleteConfirm.id) deleteMutation.mutate(deleteConfirm.id);
         }}
-        onCancel={() => setDeleteConfirm({ isOpen: false })}
+        onClose={() => setDeleteConfirm({ isOpen: false })}
+        confirmText="Eliminar"
+        variant="danger"
+        isLoading={deleteMutation.isPending}
       />
     </div>
   );

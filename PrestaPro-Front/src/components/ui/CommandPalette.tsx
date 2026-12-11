@@ -8,7 +8,6 @@ import {
   Wallet, 
   Users, 
   CreditCard, 
-  FileText, 
   Settings, 
   ShieldCheck, 
   ArrowRight,
@@ -152,7 +151,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
       const current = totalResults[selectedIndex];
       if (current) {
         if (current.type === 'action') {
-          (current.data as any).action();
+          (current.data as { action: () => void }).action();
         } else if (current.type === 'borrower') {
           navigate(`/borrowers/${(current.data as PrestatarioDTO).dni}`);
           onClose();

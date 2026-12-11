@@ -1,12 +1,9 @@
-import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import React from 'react';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { 
   X, 
   Bell, 
   Send, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Clock, 
   MessageSquare, 
   Zap, 
   ExternalLink,
@@ -14,11 +11,9 @@ import {
 } from 'lucide-react';
 import { 
   getNotificationSummary, 
-  getNotificationPreview, 
-  sendNotification, 
   dispatchAutomaticReminders 
 } from '../../services/notificationService';
-import { NotificationSummaryDTO, NotificationTemplatePreviewDTO } from '../../types';
+import { NotificationSummaryDTO } from '../../types';
 import { useToast } from '../../context/ToastContext';
 
 interface NotificationCenterModalProps {
@@ -28,7 +23,6 @@ interface NotificationCenterModalProps {
 
 export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = ({ isOpen, onClose }) => {
   const { addToast } = useToast();
-  const queryClient = useQueryClient();
 
   const { data: summary, isLoading, refetch } = useQuery<NotificationSummaryDTO>({
     queryKey: ['notifications-summary'],

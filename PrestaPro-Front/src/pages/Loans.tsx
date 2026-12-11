@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getLoansByFilter, deleteLoan } from '../services/loanService';
 import { Plus, Search, Filter, ArrowUpRight, AlertCircle, X, Download, Trash2, Info, FileSpreadsheet, Edit2, Save } from 'lucide-react';
 import { exportToPDF } from '../utils/pdfGenerator';
-import { exportToExcel } from '../utils/excelGenerator';
+import { exportMultiSheetExcel } from '../utils/excelGenerator';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { LoanStatus, getLoanStatusLabel, getPaymentFrequencyLabel } from '../types/enums';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
@@ -149,7 +149,10 @@ export function Loans() {
       { 'Métrica Financiera': 'Créditos 100% Cancelados / Finalizados', 'Valor': finalizadosCount }
     ];
 
-    exportToExcel(carteraData, 'PrestaPro_Cartera_Creditos');
+    exportMultiSheetExcel([
+      { sheetName: 'Cartera de Créditos', data: carteraData },
+      { sheetName: 'Resumen Ejecutivo', data: resumenData }
+    ], 'PrestaPro_Cartera_Creditos');
   };
 
   const handleFilterChange = (key: string, value: string | number) => {

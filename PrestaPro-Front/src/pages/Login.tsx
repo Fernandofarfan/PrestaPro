@@ -5,6 +5,7 @@ import { login as loginService, LoginDTO, recuperarPassword, resetPassword } fro
 import { useNavigate, Link } from 'react-router-dom';
 import { Loader2, Eye, EyeOff, ShieldCheck, PieChart, KeyRound, Check, X, ArrowRight } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { getErrorMessage } from '../utils/apiError';
 
 export function Login() {
   const { login } = useAuth();
@@ -31,8 +32,8 @@ export function Login() {
       login(responseData);
       addToast('Sesión iniciada correctamente', 'success');
       navigate('/');
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || 'Credenciales inválidas';
+    } catch (err) {
+      const msg = getErrorMessage(err, 'Credenciales inválidas');
       setError(msg);
       addToast(msg, 'error');
     } finally {
@@ -52,8 +53,8 @@ export function Login() {
         setResetToken(res.token); // Prefill for easy testing in development
       }
       setRecoveryStep('reset');
-    } catch (err: any) {
-      addToast(err?.response?.data?.message || 'No se pudo procesar la solicitud', 'error');
+    } catch (err) {
+      addToast(getErrorMessage(err, 'No se pudo procesar la solicitud'), 'error');
     } finally {
       setIsRecovering(false);
     }
@@ -72,8 +73,8 @@ export function Login() {
       setRecoveryInput('');
       setResetToken('');
       setNewPasswordInput('');
-    } catch (err: any) {
-      addToast(err?.response?.data?.message || 'Token inválido o expirado', 'error');
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Token inválido o expirado'), 'error');
     } finally {
       setIsRecovering(false);
     }

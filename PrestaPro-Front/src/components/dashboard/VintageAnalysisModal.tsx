@@ -1,6 +1,6 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { X, Layers, TrendingUp, AlertTriangle, CheckCircle, Percent, PieChart, ShieldAlert } from 'lucide-react';
+import { X, Layers, PieChart } from 'lucide-react';
 import { getVintageAnalysis, getPortfolioPerformance } from '../../services/analyticsService';
 import { VintageAnalysisDTO, PortfolioPerformanceDTO } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
@@ -17,7 +17,7 @@ export const VintageAnalysisModal: React.FC<VintageAnalysisModalProps> = ({ isOp
     enabled: isOpen,
   });
 
-  const { data: perfData, isLoading: isPerfLoading } = useQuery<PortfolioPerformanceDTO>({
+  const { data: perfData } = useQuery<PortfolioPerformanceDTO>({
     queryKey: ['portfolio-performance'],
     queryFn: getPortfolioPerformance,
     enabled: isOpen,

@@ -24,7 +24,7 @@ export const downloadDocument = async (id: number, nombre: string): Promise<void
   });
   
   const blob = new Blob([response.data], { 
-    type: response.headers['content-type'] || 'application/octet-stream' 
+    type: String(response.headers['content-type'] ?? 'application/octet-stream')
   });
   
   const url = window.URL.createObjectURL(blob);
@@ -43,7 +43,7 @@ export const viewDocument = async (id: number): Promise<void> => {
   });
   
   const blob = new Blob([response.data], { 
-    type: response.headers['content-type'] || 'application/pdf' 
+    type: String(response.headers['content-type'] ?? 'application/pdf')
   });
   
   const url = window.URL.createObjectURL(blob);

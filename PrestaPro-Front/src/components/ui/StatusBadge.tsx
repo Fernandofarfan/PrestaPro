@@ -1,6 +1,6 @@
 import { cn } from '../../lib/utils';
 
-export type StatusVariant = 'success' | 'warning' | 'error' | 'default';
+export type StatusVariant = 'success' | 'warning' | 'error' | 'info' | 'default';
 
 interface StatusBadgeProps {
   children: React.ReactNode;
@@ -13,6 +13,7 @@ export function StatusBadge({ children, variant = 'default', className }: Status
     success: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
     warning: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20',
     error: 'bg-red-500/10 text-red-500 border-red-500/20',
+    info: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
     default: 'bg-gray-500/10 text-gray-500 border-gray-500/20',
   };
 

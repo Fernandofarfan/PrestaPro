@@ -4,6 +4,9 @@ import { PrestamoDTO, ResumenPrestamoDTO, Cuota, PagoOutputDTO, PrestatarioDTO, 
 import { formatCurrency, formatDate } from './formatters';
 import { getPaymentMethodLabel, getPaymentFrequencyLabel, getLoanStatusLabel } from '../types/enums';
 
+const getLastTableY = (doc: jsPDF): number =>
+  (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 0;
+
 export function hexToRgb(hex?: string): [number, number, number] {
   if (!hex) {
     try {
@@ -12,7 +15,9 @@ export function hexToRgb(hex?: string): [number, number, number] {
         const parsed = JSON.parse(stored);
         if (parsed.colorPrimario) hex = parsed.colorPrimario;
       }
-    } catch {}
+    } catch {
+      hex = undefined;
+    }
   }
   if (!hex || !hex.startsWith('#')) return [16, 185, 129]; // Emerald #10b981 default
   const cleanHex = hex.replace('#', '');
@@ -249,7 +254,7 @@ export const exportLoanContractPDF = (
       headStyles: { fillColor: [240, 240, 240], textColor: 0, fontStyle: 'bold' }
     });
 
-    y = (doc as any).lastAutoTable.finalY + 8;
+    y = getLastTableY(doc) + 8;
   }
 
   // Firmas
@@ -354,7 +359,7 @@ export const exportPromissoryNotePDF = (
     ? customPromissory
         .replace(/{NOMBRE_FINANCIERA}/g, lenderName)
         .replace(/{NOMBRE_CLIENTE}/g, borrowerName)
-        .replace(/{DNI}/g, borrowerDni)
+        .replace(/{DNI}/g, String(borrowerDni))
         .replace(/{MONTO}/g, formatCurrency(loan.montoOtorgado, loan.moneda))
         .replace(/{CANTIDAD_CUOTAS}/g, loan.cantidadCtas?.toString() || '1')
     : `El día ${formatDate(loan.fec1erVto)} o a su presentación, PAGARÉ(MOS) solidariamente e incondicionalmente a la orden de ${lenderName}, en su domicilio de pago o donde se le requiera, la cantidad de ${formatCurrency(loan.montoOtorgado, loan.moneda)}, valor recibido en dinero a mi (nuestra) entera satisfacción.\n\nLa falta de pago a su debido vencimiento devengará los intereses compensatorios y punitorios pactados hasta el efectivo e íntegro pago, sin necesidad de protesto ni requerimiento judicial o extrajudicial previo (art. 50 D.L. 5965/63).`;
@@ -470,7 +475,7 @@ export const exportOfficialPaymentReceiptPDF = (
   });
 
   // Amount Box
-  const amountY = (doc as any).lastAutoTable.finalY + 6;
+  const amountY = getLastTableY(doc) + 6;
 
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
@@ -499,7 +504,7 @@ export const exportOfficialPaymentReceiptPDF = (
 
   try {
     doc.addImage(qrImgUrl, 'PNG', 12, stampY, 20, 20);
-  } catch (e) {
+  } catch {
     // fallback if offline
     doc.setDrawColor(200);
     doc.rect(12, stampY, 20, 20);
@@ -637,7 +642,7 @@ export const exportDebtFreeCertificatePDF = (
 
   try {
     doc.addImage(qrImgUrl, 'PNG', margin + 4, y + 3, 22, 22);
-  } catch (e) {
+  } catch {
     // fallback
   }
 
@@ -919,7 +924,7 @@ export const exportAccountStatementPDF = (
   // Financial KPIs Summary
   currentY += 34;
   const totalOtorgado = loans.reduce((acc, l) => acc + l.montoOtorgado, 0);
-  const totalSaldoDeuda = loans.filter(l => l.idEstado === 1).reduce((acc, l) => acc + l.saldoRestante, 0);
+  const totalSaldoDeuda = loans.filter(l => l.idEstado === 1).reduce((acc, l) => acc + (l.saldoRestante ?? 0), 0);
   const totalPagado = payments.reduce((acc, p) => acc + p.monto, 0);
 
   doc.setFontSize(11);
@@ -942,7 +947,7 @@ export const exportAccountStatementPDF = (
   });
 
   // Table of Loans
-  const loansEndY = (doc as any).lastAutoTable.finalY + 10;
+  const loansEndY = getLastTableY(doc) + 10;
   doc.setFontSize(11);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(15, 23, 42);
@@ -952,9 +957,9 @@ export const exportAccountStatementPDF = (
     `#${l.idPrestamo}`,
     formatDate(l.fechaOtorgamiento),
     formatCurrency(l.montoOtorgado, l.moneda),
-    `${l.cantidadCtas} (${getPaymentFrequencyLabel(l.frecuenciaPago)})`,
+    `${l.cantidadCtas} (${getPaymentFrequencyLabel(l.frecuenciaPago ?? 1)})`,
     `${l.tasaInteres}%`,
-    formatCurrency(l.saldoRestante, l.moneda),
+    formatCurrency(l.saldoRestante ?? 0, l.moneda),
     getLoanStatusLabel(l.idEstado)
   ]);
 
@@ -970,7 +975,7 @@ export const exportAccountStatementPDF = (
 
   // Table of Recent Payments
   if (payments.length > 0) {
-    const paymentsEndY = (doc as any).lastAutoTable.finalY + 10;
+    const paymentsEndY = getLastTableY(doc) + 10;
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(15, 23, 42);
@@ -979,11 +984,11 @@ export const exportAccountStatementPDF = (
     const paymentsTableData = payments.slice(0, 20).map(p => [
       `#${p.idPago}`,
       formatDate(p.fecPago),
-      `Cuota #${p.idCuota}`,
+      `Cuota #${p.nroCuota}`,
       formatCurrency(p.monto),
       formatCurrency(p.montoMora || 0),
       formatCurrency(p.montoCapital || 0),
-      getPaymentMethodLabel(p.idMedioPago),
+      getPaymentMethodLabel(p.medioPago),
       p.estado || 'Aprobado'
     ]);
 
@@ -999,7 +1004,7 @@ export const exportAccountStatementPDF = (
   }
 
   // Footer Disclaimer
-  const finalY = (doc as any).lastAutoTable.finalY + 12;
+  const finalY = getLastTableY(doc) + 12;
   doc.setFontSize(7.5);
   doc.setFont('helvetica', 'italic');
   doc.setTextColor(100);

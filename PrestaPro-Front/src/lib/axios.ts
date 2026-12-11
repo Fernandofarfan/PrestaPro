@@ -13,6 +13,28 @@ const getBaseUrl = () => {
   return envUrl.endsWith('/api') ? envUrl : `${envUrl.replace(/\/$/, '')}/api`;
 };
 
+// Pantallas y endpoints públicos (portal de clientes, verificación de recibos y simulador):
+// nunca envían el token del prestamista ni redirigen al login ante un 401.
+const PUBLIC_ROUTES = ['/login', '/register', '/portal', '/simulador'];
+const PUBLIC_ENDPOINT_PREFIXES = ['portal/', 'checkout/', 'calculator/'];
+
+const isPublicRoute = () =>
+  PUBLIC_ROUTES.includes(window.location.pathname) || window.location.pathname.startsWith('/verify/');
+
+const isPublicEndpoint = (url?: string) => {
+  const ruta = url?.startsWith('/') ? url.slice(1) : url ?? '';
+  return PUBLIC_ENDPOINT_PREFIXES.some((prefijo) => ruta.startsWith(prefijo));
+};
+
+const clearSessionAndRedirect = () => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('refreshToken');
+  localStorage.removeItem('prestamista');
+  if (!isPublicRoute()) {
+    window.location.href = '/login';
+  }
+};
+
 const api = axios.create({
   baseURL: getBaseUrl(),
   headers: {
@@ -24,7 +46,7 @@ api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const token = localStorage.getItem('token');
 
-    if (token) {
+    if (token && !isPublicEndpoint(config.url)) {
       config.headers.Authorization = `Bearer ${token}`;
     }
 
@@ -61,17 +83,13 @@ api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+    const hadSession = Boolean(originalRequest?.headers?.Authorization);
 
-    if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && hadSession) {
       const refreshToken = localStorage.getItem('refreshToken');
 
       if (!refreshToken || originalRequest.url?.includes('/lenders/refresh-token') || originalRequest.url?.includes('/lenders/login')) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('refreshToken');
-        localStorage.removeItem('prestamista');
-        if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
-          window.location.href = '/login';
-        }
+        clearSessionAndRedirect();
         return Promise.reject(error);
       }
 
@@ -100,19 +118,13 @@ api.interceptors.response.use(
         if (newRefreshToken) localStorage.setItem('refreshToken', newRefreshToken);
         if (prestamista) localStorage.setItem('prestamista', JSON.stringify(prestamista));
 
-        api.defaults.headers.common.Authorization = `Bearer ${newToken}`;
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
 
         processQueue(null, newToken);
         return api(originalRequest);
       } catch (refreshErr) {
         processQueue(refreshErr, null);
-        localStorage.removeItem('token');
-        localStorage.removeItem('refreshToken');
-        localStorage.removeItem('prestamista');
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
-        }
+        clearSessionAndRedirect();
         return Promise.reject(refreshErr);
       } finally {
         isRefreshing = false;

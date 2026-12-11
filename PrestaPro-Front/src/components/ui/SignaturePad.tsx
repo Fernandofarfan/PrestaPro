@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { RotateCcw, PenTool, Check } from 'lucide-react';
+import { RotateCcw, PenTool } from 'lucide-react';
 
 interface SignaturePadProps {
   label: string;

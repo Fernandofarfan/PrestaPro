@@ -14,11 +14,6 @@ import {
   EyeOff, 
   X,
   Building2,
-  Percent,
-  Calendar,
-  Phone,
-  MapPin,
-  FileText,
   Users,
   UserPlus,
   ToggleLeft,
@@ -27,13 +22,12 @@ import {
   Database,
   DownloadCloud,
   FileSignature,
-  KeyRound,
-  QrCode,
   UploadCloud,
   Upload,
   RefreshCw,
   Sparkles,
-  ShieldCheck
+  ShieldCheck,
+  Save
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import { 
@@ -47,7 +41,6 @@ import {
 import { getBackupSummary, downloadBackupExport, restoreBackup } from '../services/backupService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import api from '../lib/axios';
 import { getErrorMessage } from '../utils/apiError';
 import { CrearMiembroEquipoRequestDTO } from '../types';
 
@@ -156,7 +149,7 @@ export function Settings() {
             cuit: fullProfile?.cuit || '',
             direccion: fullProfile?.direccion || '',
             telefono: fullProfile?.telefono || '',
-            tasaMoraDiaria: fullProfile?.tasaMoraDiaria || 1,
+            tasaMoraDiaria: fullProfile?.tasaMoraDiaria ?? 1,
             diasGracia: fullProfile?.diasGracia || 0,
             politicaCobranza: fullProfile?.politicaCobranza || ''
         }
@@ -195,7 +188,7 @@ export function Settings() {
             setIsChangePasswordOpen(false);
             reset();
         },
-        onError: (error: any) => {
+        onError: (error) => {
             const message = getErrorMessage(error);
             addToast(message, 'error');
         }
@@ -216,10 +209,12 @@ export function Settings() {
                 diasGracia: data.diasGracia,
                 politicaCobranza: data.politicaCobranza
             };
-            return await updateProfile(payload);
+            await updateProfile(payload);
+            return await getProfile();
         },
         onSuccess: (updatedData) => {
             addToast('Perfil actualizado correctamente', 'success');
+            queryClient.invalidateQueries({ queryKey: ['fullProfile'] });
             setIsEditProfileOpen(false);
             setIsEditBusinessOpen(false);
             setProfileError('');
@@ -230,7 +225,7 @@ export function Settings() {
               });
             }
         },
-        onError: (error: any) => {
+        onError: (error) => {
             const message = getErrorMessage(error);
             setProfileError(message);
             addToast(message, 'error');
@@ -253,7 +248,7 @@ export function Settings() {
           sucursal: 'Casa Central'
         });
       },
-      onError: (error: any) => {
+      onError: (error) => {
         addToast(getErrorMessage(error), 'error');
       }
     });
@@ -264,7 +259,7 @@ export function Settings() {
         queryClient.invalidateQueries({ queryKey: ['teamMembers'] });
         addToast('Estado del usuario actualizado', 'success');
       },
-      onError: (error: any) => {
+      onError: (error) => {
         addToast(getErrorMessage(error), 'error');
       }
     });
@@ -548,7 +543,9 @@ export function Settings() {
                   <input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
+                    pattern=".*[0-9].*"
+                    title="Mínimo 8 caracteres, incluyendo al menos un número"
                     value={newMemberData.contrasenia}
                     onChange={(e) => setNewMemberData({ ...newMemberData, contrasenia: e.target.value })}
                     className="w-full bg-surfaceHighlight border border-border rounded-lg px-3 py-2 text-main text-xs focus:border-primary-500 focus:outline-none"
@@ -644,7 +641,7 @@ export function Settings() {
             </div>
             <div className="p-3 bg-surfaceHighlight/30 rounded-lg border border-border">
               <p className="text-xs text-muted font-medium">Mora Diaria</p>
-              <p className="text-sm font-bold text-amber-400 mt-0.5">{fullProfile?.tasaMoraDiaria || 1}% / día</p>
+              <p className="text-sm font-bold text-amber-400 mt-0.5">{fullProfile?.tasaMoraDiaria ?? 1}% / día</p>
             </div>
             <div className="p-3 bg-surfaceHighlight/30 rounded-lg border border-border">
               <p className="text-xs text-muted font-medium">Días de Gracia</p>
@@ -1114,8 +1111,8 @@ export function Settings() {
                           setSelectedBackupFile(null);
                           refetchBackup();
                           queryClient.invalidateQueries();
-                        } catch (err: any) {
-                          addToast(err.response?.data?.message || 'Error al restaurar la copia de seguridad.', 'error');
+                        } catch (err) {
+                          addToast(getErrorMessage(err, 'Error al restaurar la copia de seguridad.'), 'error');
                         } finally {
                           setIsRestoringBackup(false);
                         }

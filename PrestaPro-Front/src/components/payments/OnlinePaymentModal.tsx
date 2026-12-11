@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X, QrCode, Copy, Check, ExternalLink, Zap, ShieldCheck, RefreshCw } from 'lucide-react';
+import { X, QrCode, Copy, Check, Zap, ShieldCheck, RefreshCw } from 'lucide-react';
 import { generarCobroOnline, simularPagoOnline } from '../../services/onlinePaymentService';
 import { GenerarCobroOnlineResponseDTO, Cuota } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
+import { getErrorMessage } from '../../utils/apiError';
 import { useToast } from '../../context/ToastContext';
 
 interface OnlinePaymentModalProps {
@@ -21,7 +22,7 @@ export const OnlinePaymentModal: React.FC<OnlinePaymentModalProps> = ({
   loanId,
   onPaymentCompleted,
 }) => {
-  const { showToast } = useToast();
+  const { addToast } = useToast();
   const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
   const [paymentData, setPaymentData] = useState<GenerarCobroOnlineResponseDTO | null>(null);
@@ -35,8 +36,8 @@ export const OnlinePaymentModal: React.FC<OnlinePaymentModalProps> = ({
     onSuccess: (data) => {
       setPaymentData(data);
     },
-    onError: () => {
-      showToast('Error al generar el link de cobro online', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al generar el link de cobro online'), 'error');
     }
   });
 
@@ -49,7 +50,7 @@ export const OnlinePaymentModal: React.FC<OnlinePaymentModalProps> = ({
     ),
     onSuccess: (res) => {
       if (res.exitoso) {
-        showToast('¡Pago procesado exitosamente y conciliado en Caja!', 'success');
+        addToast('¡Pago procesado exitosamente y conciliado en Caja!', 'success');
         queryClient.invalidateQueries({ queryKey: ['loan'] });
         queryClient.invalidateQueries({ queryKey: ['loans'] });
         queryClient.invalidateQueries({ queryKey: ['cash-summary'] });
@@ -57,20 +58,23 @@ export const OnlinePaymentModal: React.FC<OnlinePaymentModalProps> = ({
         if (onPaymentCompleted) onPaymentCompleted();
         onClose();
       } else {
-        showToast(res.mensaje || 'No se pudo procesar el pago simulado', 'error');
+        addToast(res.mensaje || 'No se pudo procesar el pago simulado', 'error');
       }
     },
-    onError: () => {
-      showToast('Error al simular pago por webhook', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al simular pago por webhook'), 'error');
     }
   });
 
+  const { mutate: generarCobro } = generateMutation;
+  const idCuota = cuota?.idCuota;
+
   React.useEffect(() => {
-    if (isOpen && cuota) {
+    if (isOpen && idCuota) {
       setPaymentData(null);
-      generateMutation.mutate();
+      generarCobro();
     }
-  }, [isOpen, cuota?.idCuota]);
+  }, [isOpen, idCuota, generarCobro]);
 
   if (!isOpen) return null;
 
@@ -83,7 +87,7 @@ export const OnlinePaymentModal: React.FC<OnlinePaymentModalProps> = ({
     if (!paymentData) return;
     navigator.clipboard.writeText(paymentData.paymentLink);
     setCopied(true);
-    showToast('Enlace de pago copiado al portapapeles', 'info');
+    addToast('Enlace de pago copiado al portapapeles', 'info');
     setTimeout(() => setCopied(false), 2500);
   };
 

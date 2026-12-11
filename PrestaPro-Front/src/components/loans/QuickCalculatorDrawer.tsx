@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Calculator, ArrowRight, DollarSign, Calendar, Percent, RefreshCw } from 'lucide-react';
+import { X, Calculator, Percent, RefreshCw } from 'lucide-react';
 import { simulateLoan } from '../../services/loanService';
 import { SimulacionPrestamoOutputDTO } from '../../types';
 import { formatCurrency } from '../../utils/formatters';

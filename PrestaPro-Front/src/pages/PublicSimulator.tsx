@@ -1,30 +1,21 @@
-import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, useEffect } from 'react';
 import { 
   Calculator, 
   Sparkles, 
-  ArrowRight, 
-  Calendar, 
-  DollarSign, 
   ShieldCheck, 
   CheckCircle2, 
-  Clock, 
-  MessageCircle,
-  TrendingUp,
-  Percent,
-  Layers,
-  ChevronDown
-} from 'lucide-react';
+  MessageCircle} from 'lucide-react';
 import { simulateLoan } from '../services/loanService';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency } from '../utils/formatters';
 import { SimulacionPrestamoOutputDTO } from '../types';
+
+const TASA_MENSUAL_PUBLICA = 6;
+const SISTEMA_FRANCES = 1;
 
 export function PublicSimulator() {
   const [amount, setAmount] = useState<number>(150000);
   const [installments, setInstallments] = useState<number>(6);
-  const [rate, setRate] = useState<number>(6);
   const [frequency, setFrequency] = useState<number>(1); // 1 = Mensual, 2 = Quincenal, 3 = Semanal, 4 = Diario
-  const [amortization, setAmortization] = useState<number>(1); // 1 = Frances, 4 = Directo
   const [excludeSundays, setExcludeSundays] = useState<boolean>(true);
   const [simulation, setSimulation] = useState<SimulacionPrestamoOutputDTO | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -32,27 +23,32 @@ export function PublicSimulator() {
   useEffect(() => {
     let isCurrent = true;
     setLoading(true);
-    simulateLoan({
-      montoPrestamo: amount,
-      cantidadCuotas: installments,
-      interesMensual: rate,
-      idSistAmortizacion: amortization,
-      frecuenciaPago: frequency,
-      excluirDomingos: excludeSundays,
-      fechaInicio: new Date().toISOString().split('T')[0]
-    })
-      .then(data => {
-        if (isCurrent) setSimulation(data);
+    const debounce = window.setTimeout(() => {
+      simulateLoan({
+        montoPrestamo: amount,
+        cantidadCuotas: installments,
+        interesMensual: TASA_MENSUAL_PUBLICA,
+        idSistAmortizacion: SISTEMA_FRANCES,
+        frecuenciaPago: frequency,
+        excluirDomingos: excludeSundays,
+        fechaInicio: new Date().toISOString().split('T')[0]
       })
-      .catch(() => {})
-      .finally(() => {
-        if (isCurrent) setLoading(false);
-      });
+        .then(data => {
+          if (isCurrent) setSimulation(data);
+        })
+        .catch(() => {
+          if (isCurrent) setSimulation(null);
+        })
+        .finally(() => {
+          if (isCurrent) setLoading(false);
+        });
+    }, 300);
 
     return () => {
       isCurrent = false;
+      window.clearTimeout(debounce);
     };
-  }, [amount, installments, rate, frequency, amortization, excludeSundays]);
+  }, [amount, installments, frequency, excludeSundays]);
 
   const handleWhatsAppContact = () => {
     if (!simulation) return;
@@ -211,7 +207,11 @@ export function PublicSimulator() {
 
           {/* Result Card (Right) */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="bg-gradient-to-b from-surface to-surfaceHighlight border border-primary-500/30 rounded-3xl p-6 md:p-8 shadow-2xl space-y-6 relative overflow-hidden">
+            <div
+              aria-busy={loading}
+              aria-live="polite"
+              className={`bg-gradient-to-b from-surface to-surfaceHighlight border border-primary-500/30 rounded-3xl p-6 md:p-8 shadow-2xl space-y-6 relative overflow-hidden transition-opacity ${loading ? 'opacity-70' : 'opacity-100'}`}
+            >
               <div className="absolute -right-8 -top-8 w-36 h-36 bg-primary-500/10 rounded-full blur-2xl pointer-events-none" />
 
               <div>

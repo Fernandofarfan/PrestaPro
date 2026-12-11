@@ -18,28 +18,23 @@ import {
   Edit2, 
   Save, 
   X, 
-  FileText, 
   FileCheck2, 
   FileSignature, 
   RefreshCcw, 
   MessageCircle,
-  Percent,
-  CalendarDays,
   DollarSign,
   Printer,
   History,
   ShieldCheck,
-  Award,
   QrCode,
   PenTool
 } from 'lucide-react';
-import { Cuota, RefinanciacionPreviewDTO, RefinanciarPrestamoRequestDTO, PayoffPreviewDTO } from '../types';
+import { Cuota, RefinanciarPrestamoRequestDTO, PayoffPreviewDTO, PayoffRequestDTO } from '../types';
 import { LoanStatus, InstallmentStatus, getLoanStatusLabel, getInstallmentStatusLabel, getPaymentFrequencyLabel } from '../types/enums';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { formatCurrency, formatDate } from '../utils/formatters';
-import { exportLoanDetailPDF, exportLoanContractPDF, exportPromissoryNotePDF, exportDebtFreeCertificatePDF, generateWhatsAppPaymentLink } from '../utils/pdfGenerator';
+import { exportLoanContractPDF, exportPromissoryNotePDF, exportDebtFreeCertificatePDF, generateWhatsAppPaymentLink } from '../utils/pdfGenerator';
 import { printThermalReceipt } from '../utils/thermalPrinter';
-import { sendUpcomingDueReminder, sendOverdueNotice } from '../utils/whatsappUtils';
 import { LoanTimeline } from '../components/loans/LoanTimeline';
 import { PaymentModal } from '../components/payments/PaymentModal';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
@@ -48,6 +43,7 @@ import { CreditScoreWidget } from '../components/loans/CreditScoreWidget';
 import { OnlinePaymentModal } from '../components/payments/OnlinePaymentModal';
 import { useToast } from '../context/ToastContext';
 import { useLoanAliases } from '../hooks/useLoanAliases';
+import { getErrorMessage } from '../utils/apiError';
 
 export function LoanDetails() {
   const { id } = useParams<{ id: string }>();
@@ -124,7 +120,7 @@ export function LoanDetails() {
     enabled: !!loanId,
   });
 
-  const { data: refinanciarPreview, isLoading: isLoadingPreview, refetch: refetchPreview } = useQuery({
+  const { data: refinanciarPreview, isLoading: isLoadingPreview } = useQuery({
     queryKey: ['refinanciarPreview', loanId],
     queryFn: () => getRefinanciacionPreview(loanId),
     enabled: isRefinanciarOpen && !!loanId,
@@ -154,8 +150,8 @@ export function LoanDetails() {
         navigate(`/loans/${nuevoPrestamo.idPrestamo}`);
       }
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'Error al procesar la refinanciación', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al procesar la refinanciación'), 'error');
     }
   });
 
@@ -171,7 +167,7 @@ export function LoanDetails() {
   });
 
   const payoffMutation = useMutation({
-    mutationFn: (data: any) => executePayoff(loanId, data),
+    mutationFn: (data: PayoffRequestDTO) => executePayoff(loanId, data),
     onSuccess: () => {
       addToast('¡Préstamo liquidado y cancelado exitosamente! Se ha emitido el Certificado de Libre Deuda.', 'success');
       setIsPayoffModalOpen(false);
@@ -185,8 +181,8 @@ export function LoanDetails() {
         exportDebtFreeCertificatePDF(loan, borrower, lender);
       }
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'Error al procesar la liquidación anticipada', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al procesar la liquidación anticipada'), 'error');
     }
   });
 
@@ -212,8 +208,8 @@ export function LoanDetails() {
       queryClient.invalidateQueries({ queryKey: ['loanSummary', loanId] });
       queryClient.invalidateQueries({ queryKey: ['resumenCaja'] });
     },
-    onError: (err: any) => {
-      addToast(err?.response?.data?.message || 'Error al procesar el cobro en cascada', 'error');
+    onError: (err) => {
+      addToast(getErrorMessage(err, 'Error al procesar el cobro en cascada'), 'error');
     }
   });
 
@@ -739,7 +735,7 @@ export function LoanDetails() {
                     <span className="font-mono font-medium text-main">{formatCurrency(refinanciarPreview.capitalPendiente, loan.moneda)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted">Intereses compensatorios:</span>
+                    <span className="text-muted">Intereses vencidos (devengados):</span>
                     <span className="font-mono font-medium text-main">{formatCurrency(refinanciarPreview.interesesPendientes, loan.moneda)}</span>
                   </div>
                   <div className="flex justify-between">
@@ -1008,7 +1004,7 @@ export function LoanDetails() {
       <ConfirmationModal
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
-        onConfirm={() => deleteMutation.mutate()}
+        onConfirm={() => deleteMutation.mutate(loanId)}
         title="¿Eliminar Préstamo?"
         message="¿Estás seguro de que deseas eliminar este préstamo? Esta acción no se puede deshacer y se borrarán todas las cuotas asociadas."
         confirmText="Sí, Eliminar"

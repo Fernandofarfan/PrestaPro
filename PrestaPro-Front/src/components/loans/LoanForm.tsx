@@ -7,13 +7,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { simulateLoan, createLoan, CreateLoanResponse } from '../../services/loanService';
 import { getBorrowers } from '../../services/borrowerService';
 import { SimulacionPrestamoOutputDTO } from '../../types';
-import { Loader2, Calculator, CheckCircle, User, Search, CalendarDays } from 'lucide-react';
+import { Loader2, Calculator, CheckCircle, User, Search } from 'lucide-react';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { getErrorMessage } from '../../utils/apiError';
 import { ConfirmationModal } from '../ui/ConfirmationModal';
 import { useToast } from '../../context/ToastContext';
 import { useLoanAliases } from '../../hooks/useLoanAliases';
-import { LoanStatus, getPaymentFrequencyLabel } from '../../types/enums';
+import { LoanStatus } from '../../types/enums';
 
 const loanSchema = z.object({
   dniPrestatario: z.string().min(7, "El DNI debe tener al menos 7 números"),

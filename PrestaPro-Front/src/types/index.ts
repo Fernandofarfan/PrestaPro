@@ -47,6 +47,7 @@ export interface PrestatarioDTO {
   domicilio: string;
   correo: string;
   esActivo: boolean;
+  cuil?: string;
   saldoAFavor?: number;
   garanteNombre?: string;
   garanteApellido?: string;
@@ -85,6 +86,7 @@ export interface PrestamoDTO {
   gastosAdministrativos?: number;
   seguroVida?: number;
   hashContrato?: string;
+  saldoRestante?: number;
 }
 
 export interface PagoInputDTO {
@@ -105,6 +107,11 @@ export interface PagoOutputDTO {
   fecPago: string;
   medioPago: number;
   estado: string;
+  montoMora?: number;
+  montoInteres?: number;
+  montoCapital?: number;
+  saldoAFavorGenerado?: number;
+  observaciones?: string;
   nombreCliente?: string;
   apellidoCliente?: string;
   dniCliente?: number;
@@ -130,6 +137,9 @@ export interface SimulacionPrestamoEntryDTO {
   frecuenciaPago?: number;
   moneda?: string;
   excluirDomingos?: boolean;
+  excluirFeriados?: boolean;
+  gastosAdministrativos?: number;
+  seguroVida?: number;
 }
 
 export interface CuotaSimuladaDTO {
@@ -554,14 +564,6 @@ export interface PayoffPreviewDTO {
   fechaCalculo: string;
 }
 
-export interface PayoffRequestDTO {
-  idPrestamo: number;
-  montoLiquidacion: number;
-  idMedioPago?: number;
-  descuentoQuitaMora?: number;
-  observaciones?: string;
-}
-
 export interface CierreCajaRequestDTO {
   saldoFisicoDeclarado: number;
   observaciones?: string;
@@ -601,20 +603,6 @@ export interface CrearMiembroEquipoRequestDTO {
   contrasenia: string;
   rol: string;
   sucursal?: string;
-}
-
-export interface OfflineCobroDTO {
-  idOffline: string;
-  idCuota: number;
-  idPrestamo: number;
-  nroCuota: number;
-  nombrePrestatario: string;
-  monto: number;
-  idMedioPago: number;
-  medioPagoNombre: string;
-  observaciones?: string;
-  fechaCobro: string;
-  sincronizado: boolean;
 }
 
 export interface PagoCascadaRequestDTO {

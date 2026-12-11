@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ResponsiveContainer,
-  BarChart,
   Bar,
   XAxis,
   YAxis,
@@ -10,10 +9,8 @@ import {
   Legend,
   CartesianGrid,
   Line,
-  ComposedChart,
-  Area
-} from 'recharts';
-import { TrendingUp, DollarSign, Calendar, ShieldCheck, ArrowUpRight, ArrowDownRight, Layers } from 'lucide-react';
+  ComposedChart} from 'recharts';
+import { TrendingUp, DollarSign, ShieldCheck, ArrowUpRight, Layers } from 'lucide-react';
 import { getCashflowForecast } from '../../services/analyticsService';
 import { CashflowForecastDTO } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
@@ -160,7 +157,7 @@ export const CashflowForecastChart: React.FC<{ onOpenVintageModal?: () => void }
                 color: '#fff',
                 boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)'
               }}
-              formatter={(val: any) => [`$${Number(val).toLocaleString()}`, '']}
+              formatter={(val: unknown) => [`$${Number(val).toLocaleString()}`, '']}
             />
             <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
             <Bar dataKey="Esperado" name="Cobranza Pactada" fill="#6366f1" radius={[6, 6, 0, 0]} barSize={24} />

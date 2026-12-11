@@ -1,6 +1,6 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ShieldCheck, AlertTriangle, AlertCircle, CheckCircle2, TrendingUp, DollarSign, Award, Info } from 'lucide-react';
+import { AlertTriangle, AlertCircle, CheckCircle2, TrendingUp, Info } from 'lucide-react';
 import { getBorrowerScoring } from '../../services/borrowerService';
 import { CreditScoringDTO } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
@@ -15,8 +15,7 @@ interface CreditScoreWidgetProps {
 export const CreditScoreWidget: React.FC<CreditScoreWidgetProps> = ({
   dni,
   cuotaEstimada,
-  ingresoDeclarado,
-  montoSolicitado
+  ingresoDeclarado
 }) => {
   const { data: scoreData, isLoading, error } = useQuery<CreditScoringDTO>({
     queryKey: ['credit-scoring', dni],

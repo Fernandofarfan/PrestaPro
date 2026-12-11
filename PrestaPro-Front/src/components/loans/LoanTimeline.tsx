@@ -3,7 +3,6 @@ import {
   CheckCircle2, 
   Clock, 
   AlertCircle, 
-  DollarSign, 
   Calendar, 
   RefreshCw, 
   Award,
@@ -18,7 +17,7 @@ interface LoanTimelineProps {
   payments?: PagoOutputDTO[];
 }
 
-export const LoanTimeline: React.FC<LoanTimelineProps> = ({ loan, installments, payments }) => {
+export const LoanTimeline: React.FC<LoanTimelineProps> = ({ loan, installments }) => {
   // Build chronological timeline events
   const events = [];
 
@@ -39,7 +38,6 @@ export const LoanTimeline: React.FC<LoanTimelineProps> = ({ loan, installments, 
   sortedInstallments.forEach(inst => {
     const isPaid = inst.idEstado === 2; // Pagada
     const isOverdue = inst.idEstado === 3 || (!isPaid && new Date(inst.fecVto) < new Date()); // Vencida
-    const isPartial = inst.idEstado === 4;
 
     if (isPaid) {
       events.push({
@@ -110,7 +108,7 @@ export const LoanTimeline: React.FC<LoanTimelineProps> = ({ loan, installments, 
       </div>
 
       <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-border">
-        {events.map((ev, index) => {
+        {events.map((ev) => {
           const Icon = ev.icon;
           let colorStyle = 'bg-surfaceHighlight text-muted border-border';
           let badgeStyle = 'bg-surfaceHighlight text-muted';

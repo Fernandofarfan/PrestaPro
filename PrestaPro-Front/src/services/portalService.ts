@@ -1,4 +1,5 @@
 import api from '../lib/axios';
+import type { ReceiptVerificationDTO } from '../types';
 
 export interface PortalCuota {
   idCuota: number;
@@ -68,7 +69,7 @@ export const solicitarRenovacionCredito = async (dto: SolicitarRenovacionRequest
   return response.data;
 };
 
-export const verifyReceipt = async (idPago: number): Promise<any> => {
-  const response = await api.get(`/portal/verify-receipt/${idPago}`);
+export const verifyReceipt = async (idPago: number): Promise<ReceiptVerificationDTO> => {
+  const response = await api.get<ReceiptVerificationDTO>(`/portal/verify-receipt/${idPago}`);
   return response.data;
 };

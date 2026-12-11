@@ -1,19 +1,16 @@
 import { useState } from 'react';
 import { 
   X, 
-  UploadCloud, 
   FileSpreadsheet, 
   CheckCircle2, 
   AlertTriangle, 
   HelpCircle, 
-  ArrowRight, 
   Sparkles, 
   CheckCheck,
   RefreshCw,
-  Search,
   DollarSign
 } from 'lucide-react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBorrowers } from '../../services/borrowerService';
 import { getLoansByFilter } from '../../services/loanService';
 import { registrarPagoCascada } from '../../services/paymentService';
@@ -73,7 +70,7 @@ export function BankReconciliationModal({ isOpen, onClose }: BankReconciliationM
       
       let fecha = new Date().toISOString().split('T')[0];
       let monto = 0;
-      let referencia = line;
+      const referencia = line;
       let dni: number | undefined = undefined;
       let nombre: string | undefined = undefined;
 
@@ -134,7 +131,8 @@ export function BankReconciliationModal({ isOpen, onClose }: BankReconciliationM
         // Search by name match
         for (const b of borrowers) {
           const fullName = `${b.nombre} ${b.apellido}`.toLowerCase();
-          if (line.toLowerCase().includes(b.apellido.toLowerCase()) && b.apellido.length > 3) {
+          const lineaNormalizada = line.toLowerCase();
+          if (lineaNormalizada.includes(fullName) || (b.apellido.length > 3 && lineaNormalizada.includes(b.apellido.toLowerCase()))) {
             dni = b.dni;
             nombre = `${b.nombre} ${b.apellido}`.trim();
             const loan = activeLoans.find(l => l.dniPrestatario === b.dni);
@@ -191,7 +189,7 @@ export function BankReconciliationModal({ isOpen, onClose }: BankReconciliationM
           observaciones: `Conciliación Bancaria Automática: ${rec.referencia}`
         });
         successCount++;
-      } catch (err) {
+      } catch {
         errorCount++;
       }
     }

@@ -4,7 +4,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, LineChart, Line, Legend
 } from 'recharts';
-import { DollarSign, AlertTriangle, TrendingUp, Users, Plus, UserPlus, FileText, ArrowRight, Layers } from 'lucide-react';
+import { DollarSign, AlertTriangle, TrendingUp, Users, Plus, UserPlus, FileText, ArrowRight } from 'lucide-react';
 import { KPIWidget } from '../components/dashboard/KPIWidget';
 import { CashflowForecastChart } from '../components/dashboard/CashflowForecastChart';
 import { VintageAnalysisModal } from '../components/dashboard/VintageAnalysisModal';
@@ -327,7 +327,7 @@ export function Dashboard() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {agingMora?.tramos?.map((tramo: any, idx: number) => {
+            {agingMora?.tramos?.map((tramo, idx) => {
               const barColor = AGING_COLORS[tramo.rango] || '#A855F7';
               return (
                 <div key={idx} className="p-4 rounded-xl bg-surfaceHighlight/40 border border-border flex flex-col justify-between">
