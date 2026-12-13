@@ -53,10 +53,15 @@ var demoMode = bool.TryParse(Environment.GetEnvironmentVariable("DEMO_MODE") ?? 
     ? demoModeFlag
     : builder.Environment.IsDevelopment();
 
+var trialDays = int.TryParse(Environment.GetEnvironmentVariable("SaaS_TRIAL_DAYS") ?? builder.Configuration["Trial:Days"], out var trialDaysValue)
+    ? Math.Max(0, trialDaysValue)
+    : 14;
+
 builder.Services.AddSingleton(new PlatformSettings
 {
     DemoMode = demoMode,
-    PaymentsWebhookSecret = Environment.GetEnvironmentVariable("PAYMENTS_WEBHOOK_SECRET") ?? builder.Configuration["Payments:WebhookSecret"]
+    PaymentsWebhookSecret = Environment.GetEnvironmentVariable("PAYMENTS_WEBHOOK_SECRET") ?? builder.Configuration["Payments:WebhookSecret"],
+    TrialDays = trialDays
 });
 
 builder.Services
@@ -312,6 +317,7 @@ app.UseExceptionHandler();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<SubscriptionEnforcementMiddleware>();
 app.UseMiddleware<IdempotencyMiddleware>();
 app.MapControllers();
 app.MapHealthChecks("/health").AllowAnonymous();

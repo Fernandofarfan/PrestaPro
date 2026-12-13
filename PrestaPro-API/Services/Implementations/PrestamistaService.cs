@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using PrestaPro.Core;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Security;
@@ -22,19 +23,22 @@ namespace PrestaPro.Services.Implementations
         private readonly IMapper _mapper;
         private readonly IEmailService _emailService;
         private readonly JwtTokenGenerator _jwtTokenGenerator;
+        private readonly PlatformSettings _platformSettings;
 
         public PrestamistaService(
             PrestaProContext context,
             IHttpContextAccessor httpContextAccessor,
             IMapper mapper,
             IEmailService emailService,
-            JwtTokenGenerator jwtTokenGenerator)
+            JwtTokenGenerator jwtTokenGenerator,
+            PlatformSettings? platformSettings = null)
         {
             _context = context;
             _httpContextAccessor = httpContextAccessor;
             _mapper = mapper;
             _emailService = emailService;
             _jwtTokenGenerator = jwtTokenGenerator;
+            _platformSettings = platformSettings ?? new PlatformSettings();
         }
 
         public async Task<Prestamista?> LoginAsync(string email, string contrasenia, CancellationToken cancellationToken = default)
@@ -106,7 +110,7 @@ namespace PrestaPro.Services.Implementations
             _context.RefreshTokens.Add(refreshToken);
             await _context.SaveChangesAsync(cancellationToken);
 
-            var responseDto = MapToResponse(prestamista);
+            var responseDto = await MapToResponseConSuscripcionAsync(prestamista, cancellationToken);
 
             return new AuthResponseDTO
             {
@@ -174,7 +178,7 @@ namespace PrestaPro.Services.Implementations
             {
                 Token = newJwtToken,
                 RefreshToken = newRefreshTokenPlano,
-                Prestamista = MapToResponse(prestamista)
+                Prestamista = await MapToResponseConSuscripcionAsync(prestamista, cancellationToken)
             };
         }
 
@@ -233,6 +237,20 @@ namespace PrestaPro.Services.Implementations
             prestamista.DiasGracia = 0;
             prestamista.Rol = "Admin";
             prestamista.Sucursal = "Casa Central";
+            prestamista.PlanSuscripcion = "Starter";
+
+            if (_platformSettings.TrialDays > 0)
+            {
+                prestamista.EstadoSuscripcion = "Prueba";
+                prestamista.FechaVencimientoSuscripcion = DateTime.UtcNow.AddDays(_platformSettings.TrialDays);
+            }
+            else
+            {
+                // Despliegue on-premise / licencia: la empresa queda activa hasta que
+                // el SuperAdmin le asigne un plan o la suspenda.
+                prestamista.EstadoSuscripcion = "Activo";
+                prestamista.FechaVencimientoSuscripcion = null;
+            }
 
             _context.Prestamistas.Add(prestamista);
             await _context.SaveChangesAsync(cancellationToken);
@@ -331,7 +349,7 @@ namespace PrestaPro.Services.Implementations
             return true;
         }
 
-        public async Task<string> GenerarTokenRecuperacionAsync(string correoOUsuario, CancellationToken cancellationToken = default)
+        public async Task GenerarTokenRecuperacionAsync(string correoOUsuario, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(correoOUsuario)) throw new ArgumentException("Ingrese su correo o usuario.");
 
@@ -341,7 +359,7 @@ namespace PrestaPro.Services.Implementations
 
             if (prestamista == null)
             {
-                return "Si el correo está registrado, recibirás un enlace para recuperar la contraseña.";
+                return;
             }
 
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -365,8 +383,6 @@ namespace PrestaPro.Services.Implementations
             {
                 // Fallback silencioso si SMTP no está configurado
             }
-
-            return token;
         }
 
         public async Task<bool> ResetearPasswordAsync(string token, string nuevaContrasenia, CancellationToken cancellationToken = default)
@@ -508,6 +524,51 @@ namespace PrestaPro.Services.Implementations
 
             await _context.SaveChangesAsync(cancellationToken);
             return true;
+        }
+
+        /// <summary>
+        /// Mapea el prestamista y, si es un miembro del equipo, informa la suscripción
+        /// del titular de la empresa (los campos de suscripción viven en esa cuenta).
+        /// </summary>
+        private async Task<PrestamistaResponseDTO> MapToResponseConSuscripcionAsync(Prestamista prestamista, CancellationToken cancellationToken)
+        {
+            var dto = MapToResponse(prestamista);
+            var empresaId = prestamista.EmpresaId ?? prestamista.Id;
+
+            Prestamista? titular = null;
+            if (empresaId != prestamista.Id)
+            {
+                titular = await _context.Prestamistas
+                    .FirstOrDefaultAsync(p => p.Id == empresaId, cancellationToken);
+            }
+            titular ??= prestamista;
+
+            AplicarSuscripcion(dto, titular);
+            return dto;
+        }
+
+        public async Task<PrestamistaResponseDTO?> ObtenerPerfilActualAsync(int idPrestamista, CancellationToken cancellationToken = default)
+        {
+            var prestamista = await ObtenerPrestamistaPorIdAsync(idPrestamista, cancellationToken);
+            return prestamista == null ? null : await MapToResponseConSuscripcionAsync(prestamista, cancellationToken);
+        }
+
+        private static void AplicarSuscripcion(PrestamistaResponseDTO dto, Prestamista titular)
+        {
+            dto.PlanSuscripcion = titular.PlanSuscripcion ?? "Starter";
+            dto.EstadoSuscripcion = titular.EstadoSuscripcion ?? "Activo";
+            dto.FechaVencimientoSuscripcion = titular.FechaVencimientoSuscripcion;
+            dto.DiasRestantesPrueba = CalcularDiasRestantesPrueba(titular);
+        }
+
+        private static int? CalcularDiasRestantesPrueba(Prestamista titular)
+        {
+            if (!string.Equals(titular.EstadoSuscripcion, "Prueba", StringComparison.OrdinalIgnoreCase)
+                || !titular.FechaVencimientoSuscripcion.HasValue)
+                return null;
+
+            var restante = (int)Math.Ceiling((titular.FechaVencimientoSuscripcion.Value - DateTime.UtcNow).TotalDays);
+            return Math.Max(0, restante);
         }
 
         private static PrestamistaResponseDTO MapToResponse(Prestamista prestamista)

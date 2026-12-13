@@ -19,4 +19,10 @@ public class PrestamistaResponseDTO
     public string Rol { get; set; } = "Admin";
     public string? Sucursal { get; set; }
     public int? EmpresaId { get; set; }
+
+    // Suscripción SaaS (se informan los datos del titular de la empresa)
+    public string PlanSuscripcion { get; set; } = "Starter";
+    public string EstadoSuscripcion { get; set; } = "Activo";
+    public DateTime? FechaVencimientoSuscripcion { get; set; }
+    public int? DiasRestantesPrueba { get; set; }
 }

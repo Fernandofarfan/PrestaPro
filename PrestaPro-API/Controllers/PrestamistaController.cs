@@ -37,6 +37,13 @@ public class PrestamistaController : ControllerBase
         try
         {
             var id = await _service.RegistrarPrestamistaAsync(dto, cancellationToken);
+
+            // Alta self-service con inicio de sesión inmediato: el cliente entra
+            // directo a su período de prueba sin fricción extra.
+            var authResult = await _service.LoginConTokensAsync(dto.Usuario, dto.Contrasenia, cancellationToken);
+            if (authResult != null)
+                return Ok(authResult);
+
             return CreatedAtAction(nameof(ObtenerActual), new { id }, null);
         }
         catch (ArgumentException ex)
@@ -53,11 +60,11 @@ public class PrestamistaController : ControllerBase
         if (prestamistaIdClaim == null || !int.TryParse(prestamistaIdClaim.Value, out var prestamistaId))
             return Unauthorized(new { message = "Token inválido o expirado." });
 
-        var prestamista = await _service.ObtenerPrestamistaPorIdAsync(prestamistaId, cancellationToken);
-        if (prestamista == null)
+        var perfil = await _service.ObtenerPerfilActualAsync(prestamistaId, cancellationToken);
+        if (perfil == null)
             return NotFound(new { message = "Prestamista no encontrado." });
 
-        return Ok(MapToResponse(prestamista));
+        return Ok(perfil);
     }
 
     [AllowAnonymous]
@@ -207,28 +214,5 @@ public class PrestamistaController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
-    }
-
-    private static PrestamistaResponseDTO MapToResponse(Prestamista prestamista)
-    {
-        return new PrestamistaResponseDTO
-        {
-            Id = prestamista.Id,
-            Nombre = prestamista.Nombre,
-            Apellido = prestamista.Apellido,
-            Usuario = prestamista.Usuario,
-            Correo = prestamista.Correo ?? "",
-            EsActivo = prestamista.EsActivo,
-            NombreFantasia = prestamista.NombreFantasia,
-            Cuit = prestamista.Cuit,
-            Direccion = prestamista.Direccion,
-            Telefono = prestamista.Telefono,
-            TasaMoraDiaria = prestamista.TasaMoraDiaria,
-            DiasGracia = prestamista.DiasGracia,
-            PoliticaCobranza = prestamista.PoliticaCobranza,
-            Rol = prestamista.Rol ?? "Admin",
-            Sucursal = prestamista.Sucursal ?? "Casa Central",
-            EmpresaId = prestamista.EmpresaId ?? prestamista.Id
-        };
     }
 }
