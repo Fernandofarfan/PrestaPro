@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { InstallPwaBanner } from './InstallPwaBanner';
+import { SubscriptionBanner } from './SubscriptionBanner';
 import { CommandPalette } from '../ui/CommandPalette';
 import { QuickCalculatorDrawer } from '../loans/QuickCalculatorDrawer';
 import { NotificationCenterModal } from './NotificationCenterModal';
@@ -36,6 +37,7 @@ export function Layout() {
         <div className="absolute bottom-0 right-0 w-96 h-96 bg-accent-purple/5 rounded-full blur-3xl pointer-events-none translate-y-1/3 translate-x-1/3"></div>
 
         <InstallPwaBanner />
+        <SubscriptionBanner />
         <Header 
           onMenuClick={() => setIsSidebarOpen(true)}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}

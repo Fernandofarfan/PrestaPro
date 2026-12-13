@@ -27,6 +27,7 @@ export interface Prestamista {
   planSuscripcion?: string;
   estadoSuscripcion?: string;
   fechaVencimientoSuscripcion?: string;
+  diasRestantesPrueba?: number | null;
   limiteCreditosActivos?: number;
   limiteEfectivoCobrador?: number;
   logoUrl?: string;

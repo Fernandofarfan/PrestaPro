@@ -5,6 +5,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Loader2, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { getErrorMessage } from '../utils/apiError';
+import { useAuth } from '../context/AuthContext';
+import { PrestamistaLoginResponse } from '../types';
 
 interface RegisterFormData {
   nombre: string;
@@ -17,6 +19,7 @@ interface RegisterFormData {
 export function Register() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const { login } = useAuth();
   const { register, handleSubmit, formState: { errors } } = useForm<RegisterFormData>();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -26,9 +29,17 @@ export function Register() {
     setIsLoading(true);
     setError('');
     try {
-      await api.post('/lenders/register', data);
-      addToast('Registro exitoso. Por favor inicia sesión', 'success');
-      navigate('/login');
+      // El registro devuelve la sesión directamente: el cliente entra a su
+      // período de prueba sin pasos extra.
+      const { data: authData } = await api.post<PrestamistaLoginResponse>('/lenders/register', data);
+      if (authData?.token && authData?.prestamista) {
+        login(authData);
+        addToast('¡Cuenta creada! Tenés 14 días de prueba gratis.', 'success');
+        navigate('/');
+      } else {
+        addToast('Registro exitoso. Por favor inicia sesión', 'success');
+        navigate('/login');
+      }
     } catch (err) {
       const msg = getErrorMessage(err, 'Error al registrar el usuario');
       setError(msg);
@@ -128,6 +139,10 @@ export function Register() {
               {errors.contrasenia && <p className="text-xs text-red-400 mt-1">{errors.contrasenia.message as string}</p>}
             </div>
           </div>
+
+          <p className="text-center text-xs text-muted">
+            Al registrarte iniciás <strong className="text-primary-400">14 días de prueba gratis</strong>, sin tarjeta.
+          </p>
 
           {error && <p className="text-sm text-red-400">{error}</p>}
 

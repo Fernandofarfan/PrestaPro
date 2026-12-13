@@ -1,10 +1,11 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout } from './components/layout/Layout';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
+import { Landing } from './pages/Landing';
 import { NotFound } from './pages/NotFound';
 import { ToastProvider } from './context/ToastContext';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
@@ -48,12 +49,15 @@ function PageLoader() {
   );
 }
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+// La raíz es la vidriera del producto: sin sesión muestra la landing pública;
+// con sesión entra directo al panel. Las rutas internas (/loans, etc.) quedan
+// protegidas porque el layout exige autenticación para renderizar su Outlet.
+function HomeGate() {
   const { isAuthenticated } = useAuth();
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Landing />;
   }
-  return <>{children}</>;
+  return <Layout />;
 }
 
 function AppRoutes() {
@@ -66,11 +70,7 @@ function AppRoutes() {
         <Route path="/verify/:idPago" element={<Suspense fallback={<PageLoader />}><ReceiptVerification /></Suspense>} />
         <Route path="/simulador" element={<Suspense fallback={<PageLoader />}><PublicSimulator /></Suspense>} />
         
-        <Route path="/" element={
-          <ProtectedRoute>
-            <Layout />
-          </ProtectedRoute>
-        }>
+        <Route path="/" element={<HomeGate />}>
           <Route index element={<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>} />
           <Route path="loans" element={<Suspense fallback={<PageLoader />}><Loans /></Suspense>} />
           <Route path="loans/create" element={<Suspense fallback={<PageLoader />}><CreateLoan /></Suspense>} />
