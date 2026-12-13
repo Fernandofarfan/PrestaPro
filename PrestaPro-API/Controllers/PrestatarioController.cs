@@ -1,7 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using AutoMapper;
+using PrestaPro.Core;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Services.Interfaces;
@@ -13,12 +13,10 @@ namespace PrestaPro.Controllers;
     public class PrestatarioController : ControllerBase
     {
         private readonly IPrestatarioService _service;
-        private readonly IMapper _mapper;
 
-        public PrestatarioController(IPrestatarioService service, IMapper mapper)
+        public PrestatarioController(IPrestatarioService service)
         {
             _service = service;
-            _mapper = mapper;
         }
 
     [HttpPost]
@@ -29,11 +27,11 @@ namespace PrestaPro.Controllers;
 
         try
         {
-            var prestatario = _mapper.Map<Prestatario>(dto);
+            var prestatario = dto.ToEntity();
             
             var dni = await _service.CrearAsync(prestatario, cancellationToken);
 
-            var salida = _mapper.Map<PrestatarioDTO>(prestatario);
+            var salida = prestatario.ToDto();
 
             return CreatedAtAction(nameof(ObtenerPorDni), new { dni }, salida);
         }
@@ -57,7 +55,7 @@ namespace PrestaPro.Controllers;
                 if (prestatario == null)
                     return NotFound(new { message = "Prestatario no encontrado." });
 
-                var dto = _mapper.Map<PrestatarioDTO>(prestatario);
+                var dto = prestatario.ToDto();
                 return Ok(dto);
             }
             catch (Exception)
@@ -83,7 +81,7 @@ namespace PrestaPro.Controllers;
                 };
 
                 var lista = await _service.ObtenerConFiltrosAsync(dto, cancellationToken);
-                var dtos = _mapper.Map<List<PrestatarioDTO>>(lista);
+                var dtos = lista.ToDtos();
                 return Ok(dtos);
             }
             catch (Exception)

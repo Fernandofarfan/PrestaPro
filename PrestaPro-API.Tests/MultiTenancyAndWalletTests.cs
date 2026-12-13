@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using PrestaPro.DTOs;
@@ -22,12 +21,6 @@ namespace PrestaPro.Tests
                 .Options;
 
             return new PrestaProContext(options, currentUserService);
-        }
-
-        private IMapper GetMapper()
-        {
-            var mock = new Mock<IMapper>();
-            return mock.Object;
         }
 
         [Fact]
@@ -70,7 +63,7 @@ namespace PrestaPro.Tests
             db.MediosDePagos.Add(medio);
             await db.SaveChangesAsync();
 
-            var service = new PagoService(db, GetMapper(), mockUser.Object, new CalculadoraService());
+            var service = new PagoService(db, mockUser.Object, new CalculadoraService());
 
             // Paga 7000 cuando la cuota es de 5000 -> Excedente de 2000
             var pago = new Pago

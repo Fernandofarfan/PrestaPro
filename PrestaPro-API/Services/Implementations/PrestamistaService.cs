@@ -5,7 +5,6 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using PrestaPro.Core;
@@ -20,7 +19,6 @@ namespace PrestaPro.Services.Implementations
     {
         private readonly PrestaProContext _context;
         private readonly IHttpContextAccessor _httpContextAccessor;
-        private readonly IMapper _mapper;
         private readonly IEmailService _emailService;
         private readonly JwtTokenGenerator _jwtTokenGenerator;
         private readonly PlatformSettings _platformSettings;
@@ -28,14 +26,12 @@ namespace PrestaPro.Services.Implementations
         public PrestamistaService(
             PrestaProContext context,
             IHttpContextAccessor httpContextAccessor,
-            IMapper mapper,
             IEmailService emailService,
             JwtTokenGenerator jwtTokenGenerator,
             PlatformSettings? platformSettings = null)
         {
             _context = context;
             _httpContextAccessor = httpContextAccessor;
-            _mapper = mapper;
             _emailService = emailService;
             _jwtTokenGenerator = jwtTokenGenerator;
             _platformSettings = platformSettings ?? new PlatformSettings();
@@ -231,7 +227,7 @@ namespace PrestaPro.Services.Implementations
             if (existeUsuario)
                 throw new ArgumentException("El nombre de usuario ya está registrado.");
 
-            var prestamista = _mapper.Map<Prestamista>(dto);
+            var prestamista = dto.ToEntity();
             prestamista.ContraseniaHash = PasswordHasher.Hash(dto.Contrasenia);
             prestamista.TasaMoraDiaria = 1.0m;
             prestamista.DiasGracia = 0;

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using PrestaPro.DTOs;
@@ -41,7 +40,6 @@ namespace PrestaPro.Tests
             db.Prestatarios.Add(prestatarioOtro);
             await db.SaveChangesAsync();
 
-            var mockMapper = new Mock<IMapper>();
             var mockCalculadora = new Mock<ICalculadoraService>();
             var mockPrestamista = new Mock<IPrestamistaService>();
             var mockUser = new Mock<ICurrentUserService>();
@@ -50,7 +48,7 @@ namespace PrestaPro.Tests
             mockUser.Setup(u => u.PrestamistaId).Returns(1);
             mockUser.Setup(u => u.TenantId).Returns(1);
 
-            var service = new PrestamoService(db, mockMapper.Object, mockCalculadora.Object, mockPrestamista.Object, mockUser.Object);
+            var service = new PrestamoService(db, mockCalculadora.Object, mockPrestamista.Object, mockUser.Object);
 
             var nuevoPrestamo = new PrestamoDTO
             {
@@ -100,9 +98,6 @@ namespace PrestaPro.Tests
             db.Prestamos.AddRange(prestamoLender1, prestamoLender2);
             await db.SaveChangesAsync();
 
-            var mockMapper = new Mock<IMapper>();
-            mockMapper.Setup(m => m.Map<List<PrestamoDTO>>(It.IsAny<List<Prestamo>>()))
-                      .Returns((List<Prestamo> src) => src.ConvertAll(p => new PrestamoDTO { IdPrestamo = p.IdPrestamo, MontoOtorgado = p.MontoOtorgado, NombrePrestatario = "Test" }));
 
             var mockCalculadora = new Mock<ICalculadoraService>();
             var mockPrestamista = new Mock<IPrestamistaService>();
@@ -110,7 +105,7 @@ namespace PrestaPro.Tests
             mockUser.Setup(u => u.PrestamistaId).Returns(1);
             mockUser.Setup(u => u.TenantId).Returns(1);
 
-            var service = new PrestamoService(db, mockMapper.Object, mockCalculadora.Object, mockPrestamista.Object, mockUser.Object);
+            var service = new PrestamoService(db, mockCalculadora.Object, mockPrestamista.Object, mockUser.Object);
 
             var resultado = await service.GetAll();
 
@@ -127,21 +122,6 @@ namespace PrestaPro.Tests
             db.Prestatarios.Add(prestatario);
             await db.SaveChangesAsync();
 
-            var mockMapper = new Mock<IMapper>();
-            mockMapper.Setup(m => m.Map<Prestamo>(It.IsAny<PrestamoDTO>()))
-                      .Returns((PrestamoDTO dto) => new Prestamo
-                      {
-                          DniPrestatario = dto.DniPrestatario,
-                          MontoOtorgado = dto.MontoOtorgado,
-                          CantidadCtas = dto.CantidadCtas,
-                          TasaInteres = dto.TasaInteres,
-                          IdSistAmortizacion = dto.IdSistAmortizacion,
-                          FechaOtorgamiento = dto.FechaOtorgamiento,
-                          Fec1erVto = dto.Fec1erVto,
-                          IdEstado = dto.IdEstado,
-                          FrecuenciaPago = dto.FrecuenciaPago
-                      });
-
             var calculadora = new CalculadoraService();
             var mockPrestamista = new Mock<IPrestamistaService>();
             var mockUser = new Mock<ICurrentUserService>();
@@ -150,7 +130,7 @@ namespace PrestaPro.Tests
             mockUser.Setup(u => u.PrestamistaId).Returns(1);
             mockUser.Setup(u => u.TenantId).Returns(1);
 
-            var service = new PrestamoService(db, mockMapper.Object, calculadora, mockPrestamista.Object, mockUser.Object);
+            var service = new PrestamoService(db, calculadora, mockPrestamista.Object, mockUser.Object);
 
             var nuevoPrestamo = new PrestamoDTO
             {
@@ -188,16 +168,13 @@ namespace PrestaPro.Tests
             db.Prestamos.AddRange(prestamoA1, prestamoA2, prestamoB1);
             await db.SaveChangesAsync();
 
-            var mockMapper = new Mock<IMapper>();
-            mockMapper.Setup(m => m.Map<List<PrestamoDTO>>(It.IsAny<List<Prestamo>>()))
-                      .Returns((List<Prestamo> src) => src.ConvertAll(p => new PrestamoDTO { IdPrestamo = p.IdPrestamo, DniPrestatario = p.DniPrestatario, NombrePrestatario = "Test" }));
 
             var mockCalculadora = new Mock<ICalculadoraService>();
             var mockPrestamista = new Mock<IPrestamistaService>();
             var mockUser = new Mock<ICurrentUserService>();
             mockUser.Setup(u => u.TenantId).Returns(1);
 
-            var service = new PrestamoService(db, mockMapper.Object, mockCalculadora.Object, mockPrestamista.Object, mockUser.Object);
+            var service = new PrestamoService(db, mockCalculadora.Object, mockPrestamista.Object, mockUser.Object);
 
             var prestamosAna = await service.GetPrestamosByDni(44444444);
 

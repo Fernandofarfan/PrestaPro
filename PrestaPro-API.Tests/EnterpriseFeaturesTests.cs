@@ -1,12 +1,10 @@
 #nullable enable
 using System;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
-using PrestaPro.Profiles;
 using PrestaPro.Security;
 using PrestaPro.Services.Implementations;
 using PrestaPro.Services.Interfaces;
@@ -23,12 +21,6 @@ public class EnterpriseFeaturesTests
             .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
             .Options;
         return new PrestaProContext(options);
-    }
-
-    private IMapper GetMapper()
-    {
-        var mock = new Mock<IMapper>();
-        return mock.Object;
     }
 
     [Fact]
@@ -90,7 +82,7 @@ public class EnterpriseFeaturesTests
         db.MediosDePagos.Add(new MediosDePago { IdMedioPago = 1, Descripcion = "Efectivo", Moneda = "ARS" });
         await db.SaveChangesAsync();
 
-        var service = new PagoService(db, GetMapper(), mockUser.Object, new CalculadoraService());
+        var service = new PagoService(db, mockUser.Object, new CalculadoraService());
 
         // Pago parcial de $2500:
         // 1° Mora calculada ($1000) -> $1000
@@ -155,8 +147,7 @@ public class EnterpriseFeaturesTests
         });
         await db.SaveChangesAsync();
 
-        var mapper = GetMapper();
-        var cajaService = new CajaService(db, mapper, mockUser.Object);
+        var cajaService = new CajaService(db, mockUser.Object);
 
         // Cajero declara $9800 en efectivo físico contado (Faltante de $200)
         var cierre = await cajaService.EjecutarCierreCajaAsync(new CierreCajaRequestDTO
@@ -230,24 +221,10 @@ public class EnterpriseFeaturesTests
         }
         await db.SaveChangesAsync();
 
-        var mockMapper = new Mock<IMapper>();
-        mockMapper.Setup(m => m.Map<Prestamo>(It.IsAny<PrestamoDTO>())).Returns((PrestamoDTO dto) => new Prestamo
-        {
-            DniPrestatario = dto.DniPrestatario,
-            MontoOtorgado = dto.MontoOtorgado,
-            CantidadCtas = dto.CantidadCtas,
-            TasaInteres = dto.TasaInteres,
-            IdSistAmortizacion = dto.IdSistAmortizacion,
-            FrecuenciaPago = dto.FrecuenciaPago,
-            IdEstado = dto.IdEstado,
-            FechaOtorgamiento = dto.FechaOtorgamiento,
-            Fec1erVto = dto.Fec1erVto
-        });
-
         var mockPrestamistaService = new Mock<IPrestamistaService>();
         mockPrestamistaService.Setup(s => s.ObtenerIdUsuarioLogueado(default)).ReturnsAsync(1);
 
-        var service = new PrestamoService(db, mockMapper.Object, new CalculadoraService(), mockPrestamistaService.Object, mockUser.Object);
+        var service = new PrestamoService(db, new CalculadoraService(), mockPrestamistaService.Object, mockUser.Object);
 
         // El crédito número 51 debe ser rechazado por límite de plan
         var nuevoCredito = new PrestamoDTO
@@ -271,5 +248,192 @@ public class EnterpriseFeaturesTests
 
         Assert.Contains("límite máximo de 50 créditos", ex.Message);
     }
-}
 
+    [Fact]
+    public async Task PostPrestamo_TenantLimit_ReducesPlanCeiling()
+    {
+        using var db = GetInMemoryContext("TestTenantCreditLimit");
+        var mockUser = new Mock<ICurrentUserService>();
+        mockUser.Setup(u => u.PrestamistaId).Returns(1);
+        mockUser.Setup(u => u.EmpresaId).Returns(1);
+        mockUser.Setup(u => u.TenantId).Returns(1);
+
+        // Plan Enterprise (sin tope) pero el SuperAdmin fijó 5 créditos activos para la empresa
+        db.Prestamistas.Add(new Prestamista
+        {
+            Id = 1,
+            Nombre = "Financiera",
+            Apellido = "S.A.",
+            Usuario = "admin",
+            ContraseniaHash = "h",
+            PlanSuscripcion = "Enterprise",
+            LimiteCreditosActivos = 5
+        });
+
+        db.Prestatarios.Add(new Prestatario { Dni = 12345678, Nombre = "Juan", Apellido = "Perez", IdPrestamista = 1 });
+
+        for (int i = 1; i <= 5; i++)
+        {
+            db.Prestamos.Add(new Prestamo
+            {
+                IdPrestamo = i,
+                IdPrestamista = 1,
+                DniPrestatario = 12345678,
+                MontoOtorgado = 10000,
+                SaldoRestante = 10000,
+                CantidadCtas = 1,
+                IdEstado = 1,
+                FechaOtorgamiento = DateTime.Today
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var mockPrestamistaService = new Mock<IPrestamistaService>();
+        mockPrestamistaService.Setup(s => s.ObtenerIdUsuarioLogueado(default)).ReturnsAsync(1);
+
+        var service = new PrestamoService(db, new CalculadoraService(), mockPrestamistaService.Object, mockUser.Object);
+
+        var nuevoCredito = new PrestamoDTO
+        {
+            DniPrestatario = 12345678,
+            NombrePrestatario = "Juan Perez",
+            MontoOtorgado = 15000,
+            CantidadCtas = 3,
+            TasaInteres = 5,
+            IdSistAmortizacion = 1,
+            FrecuenciaPago = 1,
+            IdEstado = 1,
+            FechaOtorgamiento = DateTime.Today,
+            Fec1erVto = DateTime.Today.AddMonths(1)
+        };
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await service.PostPrestamo(nuevoCredito);
+        });
+
+        Assert.Contains("límite máximo de 5 créditos", ex.Message);
+    }
+
+    [Fact]
+    public async Task CobroExpress_BlocksCashThatExceedsCollectorLimit_AndAllowsDigital()
+    {
+        using var db = GetInMemoryContext("TestCashLimit");
+        var mockUser = new Mock<ICurrentUserService>();
+        mockUser.Setup(u => u.PrestamistaId).Returns(2); // Cobrador
+        mockUser.Setup(u => u.EmpresaId).Returns(1);
+        mockUser.Setup(u => u.TenantId).Returns(1);
+
+        db.Prestamistas.AddRange(
+            new Prestamista { Id = 1, Nombre = "Financiera", Apellido = "S.A.", Usuario = "admin", ContraseniaHash = "h", LimiteEfectivoCobrador = 1000m },
+            new Prestamista { Id = 2, Nombre = "Carlos", Apellido = "Cobrador", Usuario = "cobrador", ContraseniaHash = "h", EmpresaId = 1 });
+
+        db.Prestatarios.Add(new Prestatario { Dni = 33445566, Nombre = "Martin", Apellido = "Gomez", IdPrestamista = 1 });
+        db.Prestamos.Add(new Prestamo
+        {
+            IdPrestamo = 101,
+            IdPrestamista = 1,
+            DniPrestatario = 33445566,
+            MontoOtorgado = 50000,
+            SaldoRestante = 50000,
+            CantidadCtas = 1,
+            IdEstado = 1,
+            FechaOtorgamiento = DateTime.Today.AddDays(-30)
+        });
+        db.Cuotas.Add(new Cuota
+        {
+            IdCuota = 201,
+            IdPrestamo = 101,
+            NroCuota = 1,
+            Monto = 10000,
+            SaldoPendiente = 10000,
+            FecVto = DateTime.Today.AddDays(5),
+            IdEstado = 1
+        });
+        db.MediosDePagos.AddRange(
+            new MediosDePago { IdMedioPago = 1, Descripcion = "Efectivo", Moneda = "ARS" },
+            new MediosDePago { IdMedioPago = 2, Descripcion = "Transferencia", Moneda = "ARS" });
+
+        // El cobrador ya tiene $800 en efectivo sin rendir (límite: $1000)
+        db.Pagos.Add(new Pago
+        {
+            IdPago = 900,
+            IdCuota = 201,
+            IdMedioPago = 1,
+            Monto = 800,
+            FecPago = DateTime.Today,
+            Estado = "Aprobado",
+            IdUsuarioCobrador = 2
+        });
+        await db.SaveChangesAsync();
+
+        var service = new RutaCobranzaService(db, mockUser.Object);
+
+        // Cobro en efectivo de $500 -> 800 + 500 = 1300 > 1000: bloqueado
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await service.RegistrarCobroExpress(new CobroExpressRequestDTO { IdCuota = 201, Monto = 500, IdMedioPago = 1 });
+        });
+
+        // El mismo monto por transferencia no consume efectivo en mano: permitido
+        var ok = await service.RegistrarCobroExpress(new CobroExpressRequestDTO { IdCuota = 201, Monto = 500, IdMedioPago = 2 });
+        Assert.True(ok.Success);
+    }
+
+    [Fact]
+    public async Task CobroExpress_AfterVaultDelivery_FreesCashLimit()
+    {
+        using var db = GetInMemoryContext("TestCashLimitAfterRendicion");
+        var mockUser = new Mock<ICurrentUserService>();
+        mockUser.Setup(u => u.PrestamistaId).Returns(2);
+        mockUser.Setup(u => u.EmpresaId).Returns(1);
+        mockUser.Setup(u => u.TenantId).Returns(1);
+
+        db.Prestamistas.AddRange(
+            new Prestamista { Id = 1, Nombre = "Financiera", Apellido = "S.A.", Usuario = "admin", ContraseniaHash = "h", LimiteEfectivoCobrador = 1000m },
+            new Prestamista { Id = 2, Nombre = "Carlos", Apellido = "Cobrador", Usuario = "cobrador", ContraseniaHash = "h", EmpresaId = 1 });
+
+        db.Prestatarios.Add(new Prestatario { Dni = 33445566, Nombre = "Martin", Apellido = "Gomez", IdPrestamista = 1 });
+        db.Prestamos.Add(new Prestamo
+        {
+            IdPrestamo = 101,
+            IdPrestamista = 1,
+            DniPrestatario = 33445566,
+            MontoOtorgado = 50000,
+            SaldoRestante = 50000,
+            CantidadCtas = 1,
+            IdEstado = 1,
+            FechaOtorgamiento = DateTime.Today.AddDays(-30)
+        });
+        db.Cuotas.Add(new Cuota
+        {
+            IdCuota = 201,
+            IdPrestamo = 101,
+            NroCuota = 1,
+            Monto = 10000,
+            SaldoPendiente = 10000,
+            FecVto = DateTime.Today.AddDays(5),
+            IdEstado = 1
+        });
+        db.MediosDePagos.Add(new MediosDePago { IdMedioPago = 1, Descripcion = "Efectivo", Moneda = "ARS" });
+
+        // Los $800 ya fueron rendidos a bóveda (IdEntregaBoveda != null): no cuentan en mano
+        db.Pagos.Add(new Pago
+        {
+            IdPago = 900,
+            IdCuota = 201,
+            IdMedioPago = 1,
+            Monto = 800,
+            FecPago = DateTime.Today,
+            Estado = "Aprobado",
+            IdUsuarioCobrador = 2,
+            IdEntregaBoveda = 55
+        });
+        await db.SaveChangesAsync();
+
+        var service = new RutaCobranzaService(db, mockUser.Object);
+
+        var ok = await service.RegistrarCobroExpress(new CobroExpressRequestDTO { IdCuota = 201, Monto = 500, IdMedioPago = 1 });
+        Assert.True(ok.Success);
+    }
+}

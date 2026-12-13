@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -308,7 +307,7 @@ namespace PrestaPro.Tests
                     ["Jwt:Audience"] = "PrestaProFront"
                 })
                 .Build();
-            return new PrestamistaService(db, new HttpContextAccessor(), Mock.Of<IMapper>(), Mock.Of<IEmailService>(), new JwtTokenGenerator(config));
+            return new PrestamistaService(db, new HttpContextAccessor(), Mock.Of<IEmailService>(), new JwtTokenGenerator(config));
         }
 
         private static CrearMiembroEquipoRequestDTO NuevoMiembro(string rol, string usuario = "nuevo") => new()

@@ -275,8 +275,6 @@ builder.Services.AddHttpClient<IDolarService, DolarService>((sp, client) =>
 
 builder.Services.AddScoped<JwtTokenGenerator>();
 
-builder.Services.AddAutoMapper(cfg => { }, AppDomain.CurrentDomain.GetAssemblies());
-
 builder.Services.AddScoped<IExportService, ExportService>();
 
 var storageProvider = Environment.GetEnvironmentVariable("STORAGE_PROVIDER") 

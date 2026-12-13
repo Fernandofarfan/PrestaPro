@@ -4,7 +4,6 @@ using System.Data;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using PrestaPro.Controllers;
 using PrestaPro.Core;
@@ -19,19 +18,16 @@ namespace PrestaPro.Services.Implementations
     {
         private readonly PrestaProContext _context;        
         private readonly ICalculadoraService _calculadora;
-        private readonly IMapper _mapper;
         private readonly IPrestamistaService _prestamista;
         private readonly ICurrentUserService _currentUser;
 
         public PrestamoService(
             PrestaProContext context,
-            IMapper mapper,
             ICalculadoraService calculadora,
             IPrestamistaService prestamista,
             ICurrentUserService currentUser)  
         {
             _context = context;
-            _mapper = mapper;
             _calculadora = calculadora;
             _prestamista = prestamista;
             _currentUser = currentUser;
@@ -44,7 +40,7 @@ namespace PrestaPro.Services.Implementations
                 .Where(p => p.IdPrestamista == _currentUser.TenantId)
                 .OrderByDescending(p => p.FechaOtorgamiento)
                 .ToListAsync(cancellationToken);
-            return _mapper.Map<List<PrestamoDTO>>(lista);
+            return lista.ToDtos();
         }
 
         public async Task<List<PrestamoDTO>> GetPrestamosByDni(int dni, CancellationToken cancellationToken = default)
@@ -58,7 +54,7 @@ namespace PrestaPro.Services.Implementations
                 .OrderByDescending(p => p.FechaOtorgamiento)
                 .ToListAsync(cancellationToken);
 
-            return _mapper.Map<List<PrestamoDTO>>(lista);
+            return lista.ToDtos();
         }
 
         public async Task<PrestamoDTO> GetPrestamoById(int id, CancellationToken cancellationToken = default)
@@ -71,7 +67,7 @@ namespace PrestaPro.Services.Implementations
 
             if (prestamo == null) throw new Exception("Préstamo no encontrado");
 
-            return _mapper.Map<PrestamoDTO>(prestamo);
+            return prestamo.ToDto();
         }
 
         public async Task<List<PrestamoDTO>> GetPrestamoConFiltro(string? nombre, int? estado, int? mesVto, int? anio, CancellationToken cancellationToken = default)
@@ -108,7 +104,7 @@ namespace PrestaPro.Services.Implementations
             }
 
             var resultado = await query.OrderByDescending(p => p.FechaOtorgamiento).ToListAsync(cancellationToken);
-            return _mapper.Map<List<PrestamoDTO>>(resultado);
+            return resultado.ToDtos();
         }
 
         public async Task<PagedResult<PrestamoDTO>> GetPrestamoPaginadoConFiltro(string? nombre, int? estado, int? mesVto, int? anio, int pageNumber = 1, int pageSize = 20, CancellationToken cancellationToken = default)
@@ -155,7 +151,7 @@ namespace PrestaPro.Services.Implementations
                 .Take(pageSize)
                 .ToListAsync(cancellationToken);
 
-            var dtos = _mapper.Map<List<PrestamoDTO>>(items);
+            var dtos = items.ToDtos();
             return new PagedResult<PrestamoDTO>(dtos, totalCount, pageNumber, pageSize);
         }
 
@@ -183,7 +179,7 @@ namespace PrestaPro.Services.Implementations
             if (!existePrestatario)
                 throw new ArgumentException("El DNI ingresado no está registrado o no pertenece a su cartera de clientes");
 
-            var entidad = _mapper.Map<Prestamo>(nvoPrestamo);
+            var entidad = nvoPrestamo.ToEntity();
             entidad.IdPrestamista = tenantId;
             entidad.SaldoRestante = entidad.MontoOtorgado;
             entidad.ExcluirDomingos = nvoPrestamo.ExcluirDomingos;
@@ -201,13 +197,17 @@ namespace PrestaPro.Services.Implementations
             var activosActuales = await _context.Prestamos
                 .CountAsync(p => p.IdPrestamista == tenantId && p.IdEstado == 1, cancellationToken);
 
-            int limiteMaximo = plan.ToLower() switch
+            int limitePlan = plan.ToLower() switch
             {
                 "starter" or "demo" or "basico" => 50,
                 "pro" or "profesional" => 300,
                 "enterprise" or "corporativo" => int.MaxValue,
                 _ => 50
             };
+
+            // El tope configurado por el SuperAdmin para la empresa sólo puede reducir el del plan.
+            var limiteTenant = prestamistaEntity?.LimiteCreditosActivos ?? 0;
+            var limiteMaximo = limiteTenant > 0 ? Math.Min(limitePlan, limiteTenant) : limitePlan;
 
             if (activosActuales >= limiteMaximo)
             {
@@ -517,7 +517,7 @@ namespace PrestaPro.Services.Implementations
 
                 await transaction.CommitAsync(cancellationToken);
 
-                return _mapper.Map<PrestamoDTO>(nuevoPrestamo);
+                return nuevoPrestamo.ToDto();
             }
             catch
             {

@@ -98,6 +98,14 @@ namespace PrestaPro.Services.Implementations
             var montoCobrado = Math.Min(request.Monto, saldoActual);
 
             var cobradorId = _currentUser.PrestamistaId > 0 ? _currentUser.PrestamistaId : tenantId;
+
+            await _context.ValidarLimiteEfectivoCobradorAsync(
+                tenantId,
+                cobradorId,
+                request.IdMedioPago > 0 ? request.IdMedioPago : 1,
+                montoCobrado,
+                cancellationToken);
+
             var rawProof = $"PAGO|{cuota.IdCuota}|{montoCobrado:F2}|{DateTime.UtcNow:O}|{request.Latitud}|{request.Longitud}";
             var proofHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawProof)));
             var (interesImputado, capitalImputado) = ImputacionFinanciera.ImputarInteresYCapital(cuota, montoCobrado);

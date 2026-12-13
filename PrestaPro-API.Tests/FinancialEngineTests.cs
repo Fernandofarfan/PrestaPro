@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -68,10 +67,10 @@ namespace PrestaPro.Tests
         private static TestCurrentUserService UsuarioAdmin() => new() { PrestamistaId = 1, EmpresaId = 1, Rol = "Admin" };
 
         private static PagoService CrearPagoService(PrestaProContext db) =>
-            new(db, Mock.Of<IMapper>(), UsuarioAdmin(), new CalculadoraService());
+            new(db, UsuarioAdmin(), new CalculadoraService());
 
         private static PrestamoService CrearPrestamoService(PrestaProContext db) =>
-            new(db, Mock.Of<IMapper>(), new CalculadoraService(), Mock.Of<IPrestamistaService>(), UsuarioAdmin());
+            new(db, new CalculadoraService(), Mock.Of<IPrestamistaService>(), UsuarioAdmin());
 
         [Fact]
         public void CalcularInteresMoratorio_TasaCero_NoGeneraPunitorios()

@@ -5,7 +5,6 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -38,23 +37,9 @@ namespace PrestaPro.Tests
                     ["Jwt:Audience"] = "PrestaProFront"
                 })
                 .Build();
-            // Réplica del mapeo de PrestamistaProfile (AutoMapper 16 ya no expone MapperConfiguration simple)
-            var mockMapper = new Mock<IMapper>();
-            mockMapper
-                .Setup(m => m.Map<Prestamista>(It.IsAny<PrestamistaRegisterDto>()))
-                .Returns((PrestamistaRegisterDto d) => new Prestamista
-                {
-                    Nombre = d.Nombre,
-                    Apellido = d.Apellido,
-                    Correo = d.Correo,
-                    Usuario = d.Usuario,
-                    EsActivo = true
-                });
-            var mapper = mockMapper.Object;
             return new PrestamistaService(
                 db,
                 new HttpContextAccessor(),
-                mapper,
                 Mock.Of<IEmailService>(),
                 new JwtTokenGenerator(config),
                 new PlatformSettings { DemoMode = false, TrialDays = trialDays });

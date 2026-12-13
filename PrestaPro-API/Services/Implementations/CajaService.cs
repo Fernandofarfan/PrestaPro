@@ -4,8 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using PrestaPro.Core;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Security;
@@ -16,13 +16,11 @@ namespace PrestaPro.Services.Implementations;
 public class CajaService : ICajaService
 {
     private readonly PrestaProContext _context;
-    private readonly IMapper _mapper;
     private readonly ICurrentUserService _currentUser;
 
-    public CajaService(PrestaProContext context, IMapper mapper, ICurrentUserService currentUser)
+    public CajaService(PrestaProContext context, ICurrentUserService currentUser)
     {
         _context = context;
-        _mapper = mapper;
         _currentUser = currentUser;
     }
 
@@ -93,7 +91,7 @@ public class CajaService : ICajaService
             EgresosDelDia = egresosDia,
             CobranzasMonto = cobrosDia,
             PrestamosOtorgadosMonto = prestamosDia,
-            MovimientosRecientes = _mapper.Map<List<CajaMovimientoDTO>>(movimientosRecientes)
+            MovimientosRecientes = movimientosRecientes.ToDtos()
         };
     }
 
@@ -119,7 +117,7 @@ public class CajaService : ICajaService
             .ThenByDescending(m => m.IdMovimiento)
             .ToListAsync(cancellationToken);
 
-        return _mapper.Map<List<CajaMovimientoDTO>>(lista);
+        return lista.ToDtos();
     }
 
     public async Task<CajaMovimientoDTO> RegistrarMovimientoManualAsync(NuevoMovimientoCajaDTO dto, CancellationToken cancellationToken = default)
@@ -155,7 +153,7 @@ public class CajaService : ICajaService
         _context.CajaMovimientos.Add(entidad);
         await _context.SaveChangesAsync(cancellationToken);
 
-        return _mapper.Map<CajaMovimientoDTO>(entidad);
+        return entidad.ToDto();
     }
 
     public async Task<bool> RegistrarTransferenciaAsync(TransferenciaCajasDTO dto, CancellationToken cancellationToken = default)
@@ -400,7 +398,7 @@ public class CajaService : ICajaService
                 .Sum(p => p.Monto);
             var totalDigital = totalCobrado - totalEfectivo;
 
-            var cobrosDtos = _mapper.Map<List<PagoOutputDTO>>(grupo.ToList());
+            var cobrosDtos = grupo.ToList().ToDtos();
 
             rendiciones.Add(new RendicionCobradorDTO
             {

@@ -5,7 +5,6 @@ using System.Data;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using PrestaPro.Core;
 using PrestaPro.DTOs;
@@ -19,7 +18,6 @@ namespace PrestaPro.Services.Implementations
     public class PagoService : IPagoService
     {
         private readonly PrestaProContext _context;
-        private readonly IMapper _mapper;
         private readonly ICurrentUserService _currentUser;
         private readonly ICalculadoraService _calculadora;
 
@@ -35,12 +33,10 @@ namespace PrestaPro.Services.Implementations
 
         public PagoService(
             PrestaProContext context,
-            IMapper mapper,
             ICurrentUserService currentUser,
             ICalculadoraService calculadora)
         {
             _context = context;
-            _mapper = mapper;
             _currentUser = currentUser;
             _calculadora = calculadora;
         }
@@ -120,7 +116,7 @@ namespace PrestaPro.Services.Implementations
             }
 
             var pagos = await query.OrderByDescending(p => p.FecPago).ToListAsync(cancellationToken);
-            return _mapper.Map<List<PagoOutputDTO>>(pagos);
+            return pagos.ToDtos();
         }
 
         public async Task<PagedResult<PagoOutputDTO>> GetPagosPaginadosConFiltro(string? nombre, int? mes, int pageNumber = 1, int pageSize = 20, CancellationToken cancellationToken = default)
@@ -164,7 +160,7 @@ namespace PrestaPro.Services.Implementations
                 .Take(pageSize)
                 .ToListAsync(cancellationToken);
 
-            var dtos = _mapper.Map<List<PagoOutputDTO>>(pagos);
+            var dtos = pagos.ToDtos();
             return new PagedResult<PagoOutputDTO>(dtos, totalCount, pageNumber, pageSize);
         }
 
@@ -497,6 +493,13 @@ namespace PrestaPro.Services.Implementations
             var prestamista = await _context.Prestamistas.FindAsync(new object[] { prestamo.IdPrestamista }, cancellationToken);
             var tasaMora = prestamo.TasaMoraDiaria ?? prestamista?.TasaMoraDiaria ?? 1.0m;
             var diasGracia = prestamo.DiasGracia ?? prestamista?.DiasGracia ?? 0;
+
+            await _context.ValidarLimiteEfectivoCobradorAsync(
+                prestamo.IdPrestamista,
+                _currentUser.PrestamistaId,
+                dto.IdMedioPago > 0 ? dto.IdMedioPago : 1,
+                dto.MontoTotal,
+                cancellationToken);
 
             using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             try

@@ -1,7 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using PrestaPro.DTOs;
@@ -22,12 +21,6 @@ namespace PrestaPro.Tests
                 .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
                 .Options;
             return new PrestaProContext(options);
-        }
-
-        private IMapper GetMapper()
-        {
-            var mock = new Mock<IMapper>();
-            return mock.Object;
         }
 
         [Fact]
@@ -70,7 +63,7 @@ namespace PrestaPro.Tests
             db.MediosDePagos.Add(medio);
             await db.SaveChangesAsync();
 
-            var service = new PagoService(db, GetMapper(), mockUser.Object, new CalculadoraService());
+            var service = new PagoService(db, mockUser.Object, new CalculadoraService());
 
             var pago = new Pago
             {
@@ -148,7 +141,7 @@ namespace PrestaPro.Tests
             db.Pagos.Add(pago);
             await db.SaveChangesAsync();
 
-            var service = new PagoService(db, GetMapper(), mockUser.Object, new CalculadoraService());
+            var service = new PagoService(db, mockUser.Object, new CalculadoraService());
 
             var ok = await service.AnularPagoAsync(50, "Error en carga de comprobante");
             Assert.True(ok);
@@ -285,7 +278,7 @@ namespace PrestaPro.Tests
             db.MediosDePagos.Add(medio);
             await db.SaveChangesAsync();
 
-            var service = new PagoService(db, GetMapper(), mockUser.Object, new CalculadoraService());
+            var service = new PagoService(db, mockUser.Object, new CalculadoraService());
 
             // Paga $15.000: debe cancelar cuota 1 ($10.000 + mora) y el resto amortizar cuota 2
             var resp = await service.RegistrarPagoCascadaAsync(new PagoCascadaRequestDTO
@@ -345,7 +338,7 @@ namespace PrestaPro.Tests
             db.Pagos.Add(pago);
             await db.SaveChangesAsync();
 
-            var cajaService = new CajaService(db, GetMapper(), mockUser.Object);
+            var cajaService = new CajaService(db, mockUser.Object);
 
             var resumen = await cajaService.GetRendicionCobradoresAsync(DateTime.Today);
             Assert.NotNull(resumen);

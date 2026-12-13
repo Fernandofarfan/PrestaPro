@@ -12,7 +12,7 @@
 
 ### 🏛️ Arquitectura de la Plataforma
 - **Backend (.NET 10 Web API):**
-  - Arquitectura orientada a servicios con inyección de dependencias, DTOs con AutoMapper y separación estricta de capas.
+  - Arquitectura orientada a servicios con inyección de dependencias, DTOs con mapeo propio (`Core/MappingExtensions.cs`) y separación estricta de capas.
   - Multi-tenancy blindado con aislamiento por empresa (`TenantId`).
   - Motor de pagos con cascada contable estricta (**Mora -> Interés Compensatorio -> Capital**), cancelaciones anticipadas con quita de intereses no devengados (*Payoff*) y refinanciaciones consolidadas.
   - Centro de **Disaster Recovery** con exportación y restauración transaccional de bases de datos (`POST /api/backup/restore`).

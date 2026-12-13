@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using AutoMapper;
+using PrestaPro.Core;
 using PrestaPro.DTOs;
 using PrestaPro.Models;
 using PrestaPro.Services.Implementations;
@@ -14,12 +14,10 @@ namespace PrestaPro.Controllers;
 public class PagoController : ControllerBase
 {
     private readonly IPagoService _service;
-    private readonly IMapper _mapper;
 
-    public PagoController(IPagoService service, IMapper mapper)
+    public PagoController(IPagoService service)
     {
         _service = service;
-        _mapper = mapper;
     }
 
     [HttpGet]
@@ -28,7 +26,7 @@ public class PagoController : ControllerBase
         try
         {
             var pagos = await _service.GetAllPagos(cancellationToken);
-            var dtos = _mapper.Map<List<PagoOutputDTO>>(pagos);
+            var dtos = pagos.ToDtos();
             return Ok(dtos);
         }
         catch (Exception)
@@ -107,7 +105,7 @@ public class PagoController : ControllerBase
 
         try
         {
-            var pago = _mapper.Map<Pago>(nvoPago);
+            var pago = nvoPago.ToEntity();
             await _service.NewPago(pago, cancellationToken);
             return Ok(new { message = "Pago registrado correctamente", idPago = pago.IdPago });
         }
@@ -133,7 +131,7 @@ public class PagoController : ControllerBase
 
         try
         {
-            var pago = _mapper.Map<Pago>(nvoPago);
+            var pago = nvoPago.ToEntity();
             await _service.RegistrarPagoAnticipadoAsync(pago, cancellationToken);
             return Ok(new { message = "Pago anticipado registrado correctamente", idPago = pago.IdPago });
         }
