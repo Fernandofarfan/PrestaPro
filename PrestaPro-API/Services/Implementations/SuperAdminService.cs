@@ -108,6 +108,8 @@ public class SuperAdminService : ISuperAdminService
                 PlanSuscripcion = admin.PlanSuscripcion ?? "Enterprise",
                 EstadoSuscripcion = admin.EstadoSuscripcion ?? (admin.EsActivo ? "Activo" : "Suspendido"),
                 FechaVencimientoSuscripcion = admin.FechaVencimientoSuscripcion ?? DateTime.UtcNow.AddYears(1),
+                LimiteCreditosActivos = admin.LimiteCreditosActivos,
+                LimiteEfectivoCobrador = admin.LimiteEfectivoCobrador,
                 TotalCreditosActivos = loansActivos.Count,
                 CapitalColocadoHistorico = loansTenant.Sum(p => p.MontoOtorgado),
                 SaldoEnCalleActivo = loansActivos.Sum(p => p.SaldoRestante),

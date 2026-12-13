@@ -112,8 +112,8 @@ export function SuperAdmin() {
       planSuscripcion: tenant.planSuscripcion,
       estadoSuscripcion: tenant.estadoSuscripcion,
       fechaVencimientoSuscripcion: tenant.fechaVencimientoSuscripcion ? tenant.fechaVencimientoSuscripcion.split('T')[0] : undefined,
-      limiteCreditosActivos: 5000,
-      limiteEfectivoCobrador: 250000
+      limiteCreditosActivos: tenant.limiteCreditosActivos ?? 5000,
+      limiteEfectivoCobrador: tenant.limiteEfectivoCobrador ?? 250000
     });
   };
 
@@ -451,7 +451,19 @@ export function SuperAdmin() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1">Límite de Efectivo en Mano por Cobrador ($)</label>
+                <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1">Tope de Créditos Activos (0 = según plan)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={planForm.limiteCreditosActivos}
+                  onChange={(e) => setPlanForm({ ...planForm, limiteCreditosActivos: parseInt(e.target.value) || 0 })}
+                  className="w-full p-2.5 bg-surfaceHighlight border border-border rounded-xl font-semibold text-main focus:ring-2 focus:ring-primary-500"
+                />
+                <p className="text-[11px] text-muted mt-1">Sólo puede reducir el límite del plan, nunca ampliarlo.</p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1">Límite de Efectivo en Mano por Cobrador ($, 0 = sin límite)</label>
                 <input
                   type="number"
                   value={planForm.limiteEfectivoCobrador}

@@ -694,6 +694,8 @@ export interface TenantSummaryDTO {
   planSuscripcion: string;
   estadoSuscripcion: string;
   fechaVencimientoSuscripcion?: string;
+  limiteCreditosActivos: number;
+  limiteEfectivoCobrador: number;
   totalCreditosActivos: number;
   capitalColocadoHistorico: number;
   saldoEnCalleActivo: number;

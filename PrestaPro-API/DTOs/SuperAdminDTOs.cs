@@ -15,6 +15,8 @@ public class TenantSummaryDTO
     public string PlanSuscripcion { get; set; } = "Enterprise";
     public string EstadoSuscripcion { get; set; } = "Activo";
     public DateTime? FechaVencimientoSuscripcion { get; set; }
+    public int LimiteCreditosActivos { get; set; }
+    public decimal LimiteEfectivoCobrador { get; set; }
     public int TotalCreditosActivos { get; set; }
     public decimal CapitalColocadoHistorico { get; set; }
     public decimal SaldoEnCalleActivo { get; set; }
