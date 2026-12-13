@@ -47,6 +47,11 @@ SUPERADMIN_USER=
 SUPERADMIN_PASSWORD=
 SUPERADMIN_EMAIL=
 
+# Período de prueba para altas self-service (SaaS): días de trial antes de que la
+# empresa pase a modo solo lectura. 0 lo desactiva: usar en instalaciones
+# on-premise o licenciadas, donde el plan lo asigna el SuperAdmin.
+SaaS_TRIAL_DAYS=14
+
 # SMTP (recuperación de contraseña y envío de códigos OTP del portal de clientes)
 EMAIL_PASSWORD=
 
@@ -54,6 +59,14 @@ EMAIL_PASSWORD=
 STORAGE_PROVIDER=Local
 # STORAGE_PROVIDER=S3
 ```
+
+### Ciclo de suscripción SaaS
+
+- **Alta self-service:** toda empresa registrada desde `/register` inicia en plan `Starter` con estado `Prueba` por `SaaS_TRIAL_DAYS` días (14 por defecto) y sesión inmediata.
+- **Vencimiento automático:** al expirar la prueba, el middleware de suscripción la pasa a `Vencido` en el primer request posterior. En `Vencido` la API responde 403 a toda operación de escritura (`SUSCRIPCION_VENCIDA`) pero permite consultar, exportar y actualizar el perfil (`/api/lenders/me`): modo solo lectura.
+- **Suspensión:** el SuperAdmin puede suspender una empresa (`Suspendido`); queda bloqueada por completo, incluido el login.
+- **Plan y límites:** los límites de créditos activos por plan (Starter 50 / Profesional 300 / Enterprise ilimitado) se aplican al crear préstamos. El SuperAdmin gestiona plan, estado y vencimiento desde el panel `/superadmin` o `PUT /api/superadmin/tenants/plan`.
+- **On-premise / licencia:** definir `SaaS_TRIAL_DAYS=0` para que las empresas queden `Activo` sin vencimiento y asignar el plan manualmente desde el panel SuperAdmin.
 
 ### Firma del webhook de pagos
 

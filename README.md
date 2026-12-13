@@ -57,6 +57,10 @@ Toda la documentación técnica profunda, auditorías y guías de negocio se enc
 - **Estado de Cuenta Consolidado:** Emisión en 1 clic de extractos financieros en PDF y CSV.
 - **Clientes Multi-Empresa:** un mismo DNI puede operar con varias financieras de la plataforma; cada empresa ve solo sus datos y documentos, y el cliente consulta en el portal todos sus créditos con un único código de verificación.
 
+### 💼 Modelo SaaS & Período de Prueba
+- **Landing pública y registro self-service:** la raíz (`/`) presenta el producto y los planes; el registro crea la cuenta e inicia sesión directo con **14 días de prueba** en plan Starter (`SaaS_TRIAL_DAYS`, `0` lo desactiva para on-premise/licencias).
+- **Ciclo de suscripción:** al vencer la prueba la empresa pasa automáticamente a modo solo lectura (consulta y exporta, pero no registra operaciones); el SuperAdmin gestiona plan, estado y vencimiento desde `/superadmin`. Suspender bloquea también el login.
+
 ---
 
 ## 🔑 Credenciales de Acceso Local (Demo / Admin)

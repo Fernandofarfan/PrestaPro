@@ -13,6 +13,17 @@
 | **Profesional** | Financieras medianas | Hasta 300 créditos | 5 cobradores / 2 sucursales | Hoja de ruta móvil PWA Offline, Impresión térmica Bluetooth, WhatsApp en 1 clic, Aging de cartera, Scoring BCRA. |
 | **Enterprise / Corporativo** | Mutuales y Cooperativas | Ilimitado | Usuarios y Sucursales ilimitadas | Multi-sucursal, Control de Bóveda con firma digital, API Webhooks, Disaster Recovery 1-Clic, Marca Blanca completa, Soporte SLA. |
 
+> **Precios de referencia (ajustables en `src/pages/Landing.tsx`):** Starter US$19/mes, Profesional US$49/mes, Enterprise a convenir. Descuento del 15% en pago anual.
+
+### Ciclo de vida de la suscripción (implementado)
+
+1. **Prueba:** el alta desde la web pública inicia 14 días de prueba en plan Starter con inicio de sesión inmediato (`SaaS_TRIAL_DAYS` configurable; `0` lo desactiva para instalaciones on-premise).
+2. **Vencido:** al terminar la prueba el sistema pasa automáticamente a modo solo lectura (la empresa puede consultar y exportar sus datos, pero no registrar operaciones nuevas).
+3. **Activo:** el SuperAdmin activa el plan pago desde el panel de tenants y la empresa recupera la escritura total.
+4. **Suspendido:** bloqueo completo, incluido el inicio de sesión.
+
+La landing pública (`/`) presenta el producto, los planes y las herramientas públicas (simulador, portal del cliente, verificación de recibos) y es el punto de entrada para el registro self-service.
+
 ---
 
 ## 2. Modalidades de Venta y Licenciamiento
