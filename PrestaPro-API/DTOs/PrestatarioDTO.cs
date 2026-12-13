@@ -28,7 +28,7 @@ namespace PrestaPro.DTOs;
         [StringLength(20, ErrorMessage = "El CUIL no puede exceder los 20 caracteres")]
         public string? Cuil { get; set; }
 
-        public bool? EsActivo { get; set; }
+        public bool? EsActivo { get; set; } = true;
         public decimal SaldoAFavor { get; set; } = 0m;
 
         [StringLength(60, ErrorMessage = "El Nombre del Garante no puede exceder los 60 caracteres")]

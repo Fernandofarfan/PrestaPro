@@ -1,7 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using PrestaPro.Services.Implementations.Clients;
+using PrestaPro.Services.Interfaces.Clients;
 
 namespace PrestaPro.Controllers;
     [Authorize]
@@ -9,9 +9,9 @@ namespace PrestaPro.Controllers;
     [ApiController]
     public class DeudasController : ControllerBase
     {
-        private readonly BcraDeudoresService _deudaService;
+        private readonly IBcraDeudoresService _deudaService;
 
-        public DeudasController(BcraDeudoresService deudaService)
+        public DeudasController(IBcraDeudoresService deudaService)
         {
             _deudaService = deudaService;
         }
